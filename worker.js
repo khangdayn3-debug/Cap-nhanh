@@ -1,5 +1,5 @@
 // Cloudflare Worker: serves the app (static assets), turns one short audio chunk into timed words, and art-directs a transcript.
-import { DIRECTOR } from './prompt.js';
+import { ROWS, KEYS } from './prompt.js';
 
 const LANGS = ['vi', 'en'];
 const MAX = 3_000_000; // base64 characters, about 70 s of 16 kHz mono WAV; the app sends 30 s chunks
@@ -14,13 +14,25 @@ async function transcribe(env, audio, language) {
   return Response.json({ words: (out.segments || []).flatMap(s => s.words || []) });
 }
 
-async function direct(env, text) {
-  if (!text.trim() || text.length > MAX_TEXT) return fail(400, 'Lời không hợp lệ.');
+async function ask(env, system, text) {
   const out = await env.AI.run('@cf/google/gemma-4-26b-a4b-it', {
-    messages: [{ role: 'system', content: DIRECTOR }, { role: 'user', content: text }], temperature: 0.2, max_tokens: 3000,
+    messages: [{ role: 'system', content: system }, { role: 'user', content: text }], temperature: 0.2, max_tokens: 3000,
     chat_template_kwargs: { enable_thinking: false } // thinking takes 45 s and can use up every token before the answer
   });
-  return Response.json({ text: (out.response ?? out.choices?.[0]?.message?.content ?? '').split(/^\W*SCREENS\W*$/m).pop() });
+  return (out.response ?? out.choices?.[0]?.message?.content ?? '').trim();
+}
+
+/** The transcript as screens (paragraphs) of rows (lines), the chosen phrases between *asterisks*. */
+async function direct(env, text) {
+  if (!text.trim() || text.length > MAX_TEXT) return fail(400, 'Lời không hợp lệ.');
+  const screens = (await ask(env, ROWS, text)).replaceAll('*', '').split(/\n\s*\n/);
+  const answer = await ask(env, KEYS, screens.map((s, i) => `${i + 1}. ${s.replace(/\s+/g, ' ')}`).join('\n'));
+  for (const [, n, score, phrase] of answer.matchAll(/^\s*(\d+)\s*\|\s*(\d)\s*\|\s*(.+?)\s*$/gm)) {
+    const words = phrase.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (+score < 2 || !screens[n - 1] || words.length > 6) continue;
+    screens[n - 1] = screens[n - 1].replace(new RegExp(words.join('\\s+'), 'iu'), m => `\n*${m.replace(/\s+/g, ' ')}*\n`).replace(/\n\s*\n/g, '\n').trim();
+  }
+  return Response.json({ text: screens.join('\n\n') });
 }
 
 export default {
