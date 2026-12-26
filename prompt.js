@@ -4,7 +4,7 @@ export const SCREENS = `You set kinetic captions for short talking videos, mostl
 
 - A screen is 4 to 10 words (Vietnamese syllables): a whole clause or phrase said in one breath, not a fragment.
 - Cut where a clause, a list item or a new sentence begins. A connecting word (là, thì, mà, để, của, và, nhưng, the, of, to) opens the next screen, it never ends one.
-- Never cut inside a compound or a unit of meaning: cuộc sống, thành công, 25 tuổi, một cái tip, a verb and its object.
+- Never cut inside a compound or a unit of meaning: cuộc sống, thành công, 25 tuổi, một cái tip, a verb and its object. A noun stays with what describes it: "cách kiếm tiền của người giàu" is never split after "cách kiếm".
 - Do not leave one or two weak words alone on a screen; keep them with their phrase.
 
 EXAMPLE INPUT
@@ -27,14 +27,14 @@ THE PHRASE
 - 1 to 4 consecutive words copied exactly from that screen, saying something when read alone on a black screen.
 - Prefer the claim, the verdict, the contrast, the result, the number or the thing being named over the general topic. In "im lặng đâu có nghĩa là đồng ý" it is "đồng ý"; in "đừng lấy tiền bạc ra làm thước đo" it is "thước đo".
 - Keep a verb with its object and a negation with what it negates: "đi sai đường", not "đi sai". "đừng lấy" or "tập trung vào" alone says nothing.
-- Tight: "khó khăn", not "những cái khó khăn"; "kết quả", not "chỉ là kết quả thôi".
+- Tight, starting and ending on a word with meaning: "khó khăn", not "theo những cái khó khăn"; "kết quả", not "chỉ là kết quả thôi".
 - Never grammar or filler: người ta, các bạn, có thể, như thế nào, rất là, của mình, hiện tại, một điều, thật ra.
 - Do not emphasize the same phrase twice in a row.
 
 SCORE
 3 = the heart of the video, or what people would quote or remember; set huge. Spread them: about one screen in four, and the conclusion has one.
 2 = a real point, contrast, name or number; only colored.
-1 = set-up or connecting screen, nothing to emphasize. About four screens in ten.
+1 = set-up or connecting screen, nothing to emphasize. About four screens in ten, and never more than three in a row: in a long set-up, give the most telling word a 2.
 
 ANSWER
 One line per screen, in order: number | score | phrase. For score 1 write - as the phrase. Nothing else.
