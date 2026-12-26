@@ -23,14 +23,14 @@ async function ask(env, system, text) {
   return (out.response ?? out.choices?.[0]?.message?.content ?? '').trim();
 }
 
-/** { text: one screen per line, [emphasis] in brackets, a leading ! where it is set huge } */
+/** { text: one screen per line, [emphasis] in brackets } */
 async function direct(env, text) {
   if (!text.trim() || text.length > MAX_TEXT) return fail(400, 'Lời không hợp lệ.');
   const screens = (await ask(env, SCREENS, text)).split('\n').map(s => s.trim()).filter(Boolean);
   const answer = await ask(env, KEYS, screens.map((s, i) => `${i + 1}. ${s}`).join('\n'));
-  for (const [, n, score, phrase] of answer.matchAll(/^\s*(\d+)\s*\|\s*([23])\s*\|\s*(.+?)\s*$/gm)) {
+  for (const [, n, phrase] of answer.matchAll(/^\s*(\d+)\s*\|\s*(.+?)\s*$/gm)) {
     const s = screens[n - 1] || '', at = s.toLowerCase().lastIndexOf(phrase.toLowerCase()); // the point of a phrase is usually at its end
-    if (at >= 0) screens[n - 1] = `${score > 2 ? '!' : ''}${s.slice(0, at)}[${s.slice(at, at + phrase.length)}]${s.slice(at + phrase.length)}`;
+    if (at >= 0) screens[n - 1] = `${s.slice(0, at)}[${s.slice(at, at + phrase.length)}]${s.slice(at + phrase.length)}`;
   }
   return Response.json({ text: screens.join('\n') });
 }

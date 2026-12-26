@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-CR58bnlI.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CWIriQwf.css">
+  <script type="module" crossorigin src="/assets/index-Ck2sOVGC.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-jFXLx89O.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -41,6 +41,11 @@
         <span id="time">0:00</span>
       </div>
       <div id="status" role="status" hidden><span id="status-text"></span><progress id="bar" max="1"></progress><button id="action" hidden></button></div>
+      <div id="paint" hidden>
+        <b id="picked"></b>
+        <div id="swatches"><input id="ink" type="color" value="#ff5a1f" aria-label="Màu khác" /><button id="plain">Bỏ màu</button></div>
+        <button id="done">Xong</button>
+      </div>
       <nav>
         <button data-tab="style" aria-pressed="true">Kiểu chữ</button>
         <button data-tab="text" aria-pressed="false">Sửa lời</button>
@@ -51,12 +56,14 @@
       <label class="field"><span>Cỡ chữ</span><input id="size" type="range" min="40" max="160" /></label>
       <label class="field"><span>Vị trí lên xuống</span><input id="y" type="range" min="5" max="95" /></label>
       <label class="field"><span>Số từ mỗi lần hiện: <b id="per-label"></b></span><input id="perCue" type="range" min="1" max="8" /></label>
-      <label class="line">Màu chữ nhấn <input id="accent" type="color" /></label>
-      <label class="line">Màu chữ dẫn <input id="lead" type="color" /></label>
+      <label class="line">Font chữ nhấn <select id="face"></select></label>
+      <label class="line">Màu chữ <input id="lead" type="color" /></label>
+      <label class="line">Màu từ đang đọc <input id="accent" type="color" /></label>
+      <p class="hint">Muốn đổi màu riêng từng từ: chạm vào từ đó trên video.</p>
       <label class="line">Viết hoa toàn bộ <input id="upper" type="checkbox" /></label>
     </section>
     <section id="tab-text" class="tab" hidden>
-      <p id="mark-hint" hidden>Chọn chữ nhấn: *một sao* để đổi màu, **hai sao** để làm chữ thật lớn. Ví dụ: đi chậm không phải là **đi sai đường**</p>
+      <p id="mark-hint" class="hint" hidden>Đặt dấu * hai bên để chọn chữ nhấn, ví dụ: đi chậm không phải là *đi sai đường*. Muốn đổi màu, chạm vào từ trên video.</p>
       <div id="cues"></div>
       <button id="again">Nhận dạng lại</button>
     </section>
