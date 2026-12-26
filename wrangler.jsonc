@@ -3,8 +3,6 @@
   "main": "worker.js",
   "compatibility_date": "2026-10-01",
   "assets": { "directory": "./dist" },
-  // OpenAI refuses calls from some places Cloudflare may run this for a phone in Vietnam (Hong Kong), Singapore is accepted.
-  "placement": { "region": "aws:ap-southeast-1" },
   "ai": { "binding": "AI" },
   "observability": { "enabled": true }
 }
