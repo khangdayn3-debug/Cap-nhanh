@@ -15,7 +15,7 @@ ROWS
 - Never leave a small connecting word (của, là, thì, mà, để, và, the, of) at the end of a row; it opens the next row.
 
 EMPHASIS
-- Emphasis is rare: at most one phrase per screen, and about half of the screens have none.
+- At most one phrase per screen. Roughly every second screen has one: every sentence that makes a point gets its phrase, a sentence that only leads up to a point gets none.
 - Choose the phrase a viewer should remember when the sound is off: the point the sentence builds up to, the contrast, the surprise, the number that matters. It is usually near the end of the thought.
 - Take the complete meaningful phrase, 1 to 4 words: *đừng so sánh*, *đi sai đường*, *25 tuổi*. Keep the negation when it carries the meaning.
 - Never emphasize filler or grammar words (người ta, các bạn, cái, thứ, như thế nào, có thể, rất là, của mình), a fragment of a compound, or a phrase that says little when read alone.

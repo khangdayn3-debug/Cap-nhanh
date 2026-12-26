@@ -14,15 +14,15 @@ async function transcribe(env, audio, language) {
   return Response.json({ words: (out.segments || []).flatMap(s => s.words || []) });
 }
 
-async function direct(env, text, model) {
+async function direct(env, text) {
   if (!text.trim() || text.length > MAX_TEXT) return fail(400, 'Lời không hợp lệ.');
-  const out = await env.AI.run(model, {
-    messages: [{ role: 'system', content: DIRECTOR }, { role: 'user', content: text }], temperature: 0.2, max_tokens: 6000, chat_template_kwargs: { enable_thinking: false }, ...(model.includes('gpt-oss') && { reasoning_effort: 'low' })
+  const out = await env.AI.run('@cf/google/gemma-4-26b-a4b-it', {
+    messages: [{ role: 'system', content: DIRECTOR }, { role: 'user', content: text }], temperature: 0.2, max_tokens: 3000,
+    chat_template_kwargs: { enable_thinking: false } // thinking takes 45 s and can use up every token before the answer
   });
   return Response.json({ text: out.response ?? out.choices?.[0]?.message?.content ?? '' });
 }
 
-const TEST = ['@cf/aisingapore/gemma-sea-lion-v4-27b-it', '@cf/google/gemma-4-26b-a4b-it', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-5.3-flash', '@cf/openai/gpt-oss-120b'];
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -33,12 +33,12 @@ export default {
     if (+request.headers.get('content-length') > MAX) return fail(413, 'Dữ liệu quá dài.');
     const body = await request.text(); // audio is already base64: encoding it here would eat the free plan's 10 ms of CPU
     try {
-      return url.pathname === '/api/direct' ? await direct(env, body, TEST[url.searchParams.get('m')] || TEST[0]) : await transcribe(env, body, url.searchParams.get('lang'));
+      return url.pathname === '/api/direct' ? await direct(env, body) : await transcribe(env, body, url.searchParams.get('lang'));
     } catch (e) {
       console.error(e.message);
       return /neurons|allocation|4006/i.test(e.message)
         ? fail(429, 'Đã hết lượt miễn phí hôm nay, hãy thử lại vào ngày mai.')
-        : fail(502, 'Dịch vụ AI đang lỗi, hãy thử lại. ' + e.message);
+        : fail(502, 'Dịch vụ AI đang lỗi, hãy thử lại.');
     }
   }
 };
