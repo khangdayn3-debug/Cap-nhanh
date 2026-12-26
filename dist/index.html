@@ -10,17 +10,20 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-DfSlhZjM.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CWIriQwf.css">
+  <script type="module" crossorigin src="/assets/index-Djr_gU2U.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-Can6UfIY.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
 
   <main id="home">
     <h1>Cap Nhanh</h1>
-    <p>Chọn video, caption tự hiện ra. Chỉ phần âm thanh được gửi đi để nhận dạng, video vẫn nằm trên máy.</p>
+    <p>Chọn video, caption tự hiện ra. Chỉ âm thanh và lời nói dạng chữ được gửi cho AI, video vẫn nằm trên máy.</p>
     <label class="field">Ngôn ngữ trong video
       <select id="lang"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="auto">Tự nhận</option></select>
+    </label>
+    <label class="field">Mật khẩu OpenAI (để trống thì dùng AI miễn phí)
+      <input id="pass" type="password" autocomplete="current-password" />
     </label>
     <button id="pick" class="primary big">Chọn video</button>
     <p id="home-error" class="error" role="alert"></p>

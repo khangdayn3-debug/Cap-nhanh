@@ -38,6 +38,15 @@ lặp lại mười lần
 
 Return only the regrouped transcript.`;
 
+// Only used with OpenAI: the free model is not reliable enough to touch the words.
+export const FIXES = `You proofread automatic speech recognition of short talking videos, working mostly in Vietnamese. Find words the recognizer misheard: they sound like what was said but make no sense in context. Restore what the speaker said.
+
+- Correct only clear mishearings, such as a wrong tone, vowel or consonant that breaks a fixed expression ("xuất phạt điểm" is "xuất phát điểm").
+- Never improve style or grammar, remove fillers, change slang or dialect, or touch names, brands and numbers you are not sure about. When in doubt, leave it.
+- The correction has exactly as many words (syllables separated by spaces) as the original.
+
+Answer with one line per correction: words copied from the transcript | corrected words. Quote 2 to 6 words so the place is clear. If nothing is wrong, answer with a single -`;
+
 export const KEYS = `You are the typographic director of short talking videos, working mostly in Vietnamese. You receive the captions of one video as numbered screens. Decide which screens deserve one phrase set very large, and which phrase.
 
 First understand the message of the whole video. Then, for each screen, find the words that carry its claim: the ones a viewer must see to get the point with the sound off, the ones the speaker would stress.
