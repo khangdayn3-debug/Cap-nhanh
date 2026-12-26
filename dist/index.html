@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-M1uG6cqi.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-zv0mlagg.css">
+  <script type="module" crossorigin src="/assets/index-PPXlkxfv.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-dIPymjI-.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -44,20 +44,31 @@
 
   <main id="editor" hidden>
     <header>
-      <button id="back">Video khác</button>
-      <button id="export" class="primary" disabled>Xuất MP4</button>
+      <button id="back" aria-label="Video khác"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <nav>
+        <button data-tab="cut" aria-pressed="false">Timeline</button>
+        <button data-tab="style" aria-pressed="true">Kiểu chữ</button>
+        <button data-tab="text" aria-pressed="false">Sửa lời</button>
+      </nav>
+      <button id="export" class="primary" aria-label="Xuất MP4" disabled>Xuất</button>
     </header>
+    <div id="edit" hidden>
+      <button id="edit-prev" aria-label="Caption trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <button id="edit-next" aria-label="Caption sau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <input id="edit-text" type="text" enterkeyhint="done" autocomplete="off" aria-label="Lời của caption" />
+      <button id="edit-done" class="primary">Xong</button>
+    </div>
     <section id="stage">
       <div id="frame"><video id="video" playsinline preload="auto"></video><canvas id="overlay"></canvas></div>
-      <button id="undo" aria-label="Hoàn tác" disabled><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
+      <div id="status" role="status" hidden><span id="status-text"></span><progress id="bar" max="1"></progress><button id="action" hidden></button><button id="other" hidden></button><button id="hide-status" aria-label="Đóng thông báo">✕</button></div>
     </section>
     <div id="controls">
       <div id="transport">
         <button id="play" aria-label="Phát">▶</button>
         <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Thời điểm" />
-        <span id="time">0:00</span><span id="total"></span>
+        <span id="clock"><span id="time">0:00</span><span id="total"></span></span>
+        <button id="undo" aria-label="Hoàn tác" disabled><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
       </div>
-      <div id="status" role="status" hidden><span id="status-text"></span><progress id="bar" max="1"></progress><button id="action" hidden></button><button id="other" hidden></button></div>
       <div id="paint" hidden>
         <b id="picked"></b>
         <div id="scope" role="group" aria-label="Đổi màu cho"><button data-scope="picked" aria-pressed="true">Từ đã chọn</button><button data-scope="key" aria-pressed="false">Chữ nhấn</button><button data-scope="lead" aria-pressed="false">Chữ dẫn</button><button data-scope="all" aria-pressed="false">Tất cả</button></div>
@@ -66,22 +77,23 @@
         <button id="plain">Bỏ màu</button>
         <button id="done">Xong</button>
       </div>
-      <nav>
-        <button data-tab="cut" aria-pressed="false">Timeline</button>
-        <button data-tab="style" aria-pressed="true">Kiểu chữ</button>
-        <button data-tab="text" aria-pressed="false">Sửa lời</button>
-      </nav>
     </div>
     <section id="tab-cut" class="tab" hidden>
       <div id="tracks"><div id="strip"><div id="rail"></div></div><i id="line"></i><button id="plus" aria-label="Thêm ảnh hoặc video">+</button></div>
       <div id="tools">
-        <button id="cut"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg>Cắt</button>
-        <button id="add-picture"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m3 16 5-5 5 5 3-3 5 5"/><circle cx="16" cy="9" r="1.4"/></svg>Thêm hình</button>
-        <button id="detach"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/></svg>Tách tiếng</button>
-        <button id="add-music"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>Thêm nhạc</button>
-        <button id="swap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg>Thay thế</button>
-        <button id="loud"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12"/></svg>Âm lượng</button>
-        <button id="drop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Xóa</button>
+        <button id="cut" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Cắt</span></button>
+        <button id="add-picture" data-on="none"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m3 16 5-5 5 5 3-3 5 5"/><circle cx="16" cy="9" r="1.4"/></svg><span>Thêm hình</span></button>
+        <button id="detach" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/></svg><span>Tách tiếng</span></button>
+        <button id="add-music" data-on="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg><span>Thêm nhạc</span></button>
+        <button id="swap" data-on="piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg><span>Thay thế</span></button>
+        <button id="loud" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12"/></svg><span>Âm lượng</span></button>
+        <button id="reword" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span>Sửa lời</span></button>
+        <button id="ink-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"/></svg><span>Màu, font</span></button>
+        <button id="hide-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg><span>Ẩn chữ</span></button>
+        <button id="home-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/><circle cx="12" cy="12" r="2"/></svg><span>Vị trí gốc</span></button>
+        <button id="all-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1.500"/><rect x="3" y="14" width="18" height="5" rx="1.500"/></svg><span>Chọn hết</span></button>
+        <button id="many" data-on="none piece cue mixed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 7h8M13 17h8"/></svg><span>Chọn nhiều</span></button>
+        <button id="drop" data-on="piece cue mixed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Xóa</span></button>
       </div>
       <div id="volume" hidden>
         <div><b>Âm lượng</b><button id="volume-done">Xong</button></div>
