@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-BzAtEsx0.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-IFqEy62U.css">
+  <script type="module" crossorigin src="/assets/index-xAH3zeSg.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-zElBoIzS.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -31,6 +31,7 @@
     </label>
     <div id="gemini" hidden>
       <label class="field">Khóa Gemini <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán khóa vào đây" /></label>
+      <div id="saved" class="line" hidden><span class="hint">✓ Đã lưu trên máy này, lần sau không cần nhập</span><button id="change-key">Đổi khóa</button></div>
       <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Lấy khóa miễn phí</a>. Khóa chỉ lưu trên máy này. Với bản miễn phí, Google có thể dùng âm thanh và lời để cải thiện sản phẩm.</p>
     </div>
     <button id="pick" class="primary big">Chọn video</button>
@@ -56,7 +57,7 @@
         <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Thời điểm" />
         <span id="time">0:00</span><span id="total"></span>
       </div>
-      <div id="status" role="status" hidden><span id="status-text"></span><progress id="bar" max="1"></progress><button id="action" hidden></button></div>
+      <div id="status" role="status" hidden><span id="status-text"></span><progress id="bar" max="1"></progress><button id="action" hidden></button><button id="other" hidden></button></div>
       <div id="paint" hidden>
         <b id="picked"></b>
         <div id="scope" role="group" aria-label="Đổi màu cho"><button data-scope="picked" aria-pressed="true">Từ đã chọn</button><button data-scope="key" aria-pressed="false">Chữ nhấn</button><button data-scope="lead" aria-pressed="false">Chữ dẫn</button><button data-scope="all" aria-pressed="false">Tất cả</button></div>
