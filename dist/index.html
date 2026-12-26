@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-qGi6bJX8.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CaSUrB-X.css">
+  <script type="module" crossorigin src="/assets/index-Bs1QH3qh.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-B50dozvX.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -24,8 +24,12 @@
       <select id="lang"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="auto">Tự nhận</option></select>
     </label>
     <label class="field">Model nhận giọng
-      <select id="engine"><option value="cloud">Trên mạng (giới hạn mỗi ngày)</option><option value="fast">Trên máy, vừa (190 MB)</option><option value="light">Trên máy, nhẹ, hay sai (57 MB)</option></select>
+      <select id="engine"><option value="cloud">Trên mạng (giới hạn mỗi ngày)</option><option value="gemini">Gemini (dùng khóa của bạn)</option></select>
     </label>
+    <div id="gemini" hidden>
+      <label class="field">Khóa Gemini <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán khóa vào đây" /></label>
+      <p class="hint"><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Lấy khóa miễn phí</a>. Khóa chỉ lưu trên máy này. Với bản miễn phí, Google có thể dùng âm thanh và lời để cải thiện sản phẩm.</p>
+    </div>
     <button id="pick" class="primary big">Chọn video</button>
     <p id="home-error" class="error" role="alert"></p>
     <section id="past" hidden>

@@ -1,5 +1,5 @@
 // Cloudflare Worker: serves the app (static assets), turns one short audio chunk into timed words, and art-directs a transcript.
-import { SCREENS, KEYS } from './prompt.js';
+import { direct } from './prompt.js';
 
 const MODEL = '@cf/qwen/qwen3.8-27b';
 const LANGS = ['vi', 'en'];
@@ -23,18 +23,6 @@ async function ask(env, system, text) {
   return (out.response ?? out.choices?.[0]?.message?.content ?? '').trim();
 }
 
-/** { text: one screen per line, [emphasis] in brackets } */
-async function direct(env, text) {
-  if (!text.trim() || text.length > MAX_TEXT) return fail(400, 'Lời không hợp lệ.');
-  const screens = (await ask(env, SCREENS, text)).split('\n').map(s => s.trim()).filter(Boolean);
-  const answer = await ask(env, KEYS, screens.map((s, i) => `${i + 1}. ${s}`).join('\n'));
-  for (const [, n, phrase] of answer.matchAll(/^\s*(\d+)\s*\|\s*(.+?)\s*$/gm)) {
-    const s = screens[n - 1] || '', at = s.toLowerCase().lastIndexOf(phrase.toLowerCase()); // the point of a phrase is usually at its end
-    if (at >= 0) screens[n - 1] = `${s.slice(0, at)}[${s.slice(at, at + phrase.length)}]${s.slice(at + phrase.length)}`;
-  }
-  return Response.json({ text: screens.join('\n') });
-}
-
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -45,7 +33,8 @@ export default {
     if (+request.headers.get('content-length') > MAX) return fail(413, 'Dữ liệu quá dài.');
     const body = await request.text(); // audio is already base64: encoding it here would eat the free plan's 10 ms of CPU
     try {
-      return url.pathname === '/api/direct' ? await direct(env, body) : await transcribe(env, body, url.searchParams.get('lang'));
+      if (url.pathname === '/api/direct') return body.trim() && body.length <= MAX_TEXT ? Response.json(await direct((system, text) => ask(env, system, text), body)) : fail(400, 'Lời không hợp lệ.');
+      return await transcribe(env, body, url.searchParams.get('lang'));
     } catch (e) {
       console.error(e.message);
       return /neurons|allocation|4006/i.test(e.message)

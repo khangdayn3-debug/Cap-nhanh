@@ -55,3 +55,14 @@ EXAMPLE
 5 | -
 6 | một năm
 7 | mười lần`;
+
+/** Plans a transcript with ask(system, text). Returns { text }: one screen per line, [emphasis] in brackets. */
+export async function direct(ask, text) {
+  const screens = (await ask(SCREENS, text)).split('\n').map(s => s.trim()).filter(Boolean);
+  const answer = await ask(KEYS, screens.map((s, i) => `${i + 1}. ${s}`).join('\n'));
+  for (const [, n, phrase] of answer.matchAll(/^\s*(\d+)\s*\|\s*(.+?)\s*$/gm)) {
+    const s = screens[n - 1] || '', at = s.toLowerCase().lastIndexOf(phrase.toLowerCase()); // the point of a phrase is usually at its end
+    if (at >= 0) screens[n - 1] = `${s.slice(0, at)}[${s.slice(at, at + phrase.length)}]${s.slice(at + phrase.length)}`;
+  }
+  return { text: screens.join('\n') };
+}
