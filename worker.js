@@ -1,7 +1,7 @@
 // Cloudflare Worker: serves the app (static assets), turns one short audio chunk into timed words, and art-directs a transcript.
 import { DIRECT } from './prompt.js';
 
-const MODEL = '@cf/google/gemma-4-26b-a4b-it';
+const MODEL = '@cf/deepseek-ai/deepseek-v4.1-flash-1214';
 const LANGS = ['vi', 'en'];
 const MAX = 3_000_000; // base64 characters, about 70 s of 16 kHz mono WAV; the app sends 30 s chunks
 const MAX_TEXT = 4000; // characters of transcript per call; the app sends about a minute of speech
