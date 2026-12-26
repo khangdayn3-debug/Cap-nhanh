@@ -17,7 +17,7 @@ async function transcribe(env, audio, language) {
 async function direct(env, text, model) {
   if (!text.trim() || text.length > MAX_TEXT) return fail(400, 'Lời không hợp lệ.');
   const out = await env.AI.run(model, {
-    messages: [{ role: 'system', content: DIRECTOR }, { role: 'user', content: text }], temperature: 0.2, max_tokens: 3000
+    messages: [{ role: 'system', content: DIRECTOR }, { role: 'user', content: text }], temperature: 0.2, max_tokens: 6000, chat_template_kwargs: { enable_thinking: false }, ...(model.includes('gpt-oss') && { reasoning_effort: 'low' })
   });
   return Response.json({ text: out.response ?? out.choices?.[0]?.message?.content ?? '' });
 }
@@ -38,7 +38,7 @@ export default {
       console.error(e.message);
       return /neurons|allocation|4006/i.test(e.message)
         ? fail(429, 'Đã hết lượt miễn phí hôm nay, hãy thử lại vào ngày mai.')
-        : fail(502, 'Dịch vụ AI đang lỗi, hãy thử lại.');
+        : fail(502, 'Dịch vụ AI đang lỗi, hãy thử lại. ' + e.message);
     }
   }
 };
