@@ -44,7 +44,7 @@ First understand the message of the whole video. Then, for each screen, find the
 
 CHOOSING THE PHRASE
 - 2 to 4 consecutive words copied exactly from that screen. A complete unit of meaning that says something when read alone.
-- Prefer the claim, the judgement, the contrast, the result or the number over the general topic. In "đi chậm không phải là đi sai đường" the claim is "đi sai đường". In "đừng để người khác quyết định thay bạn" it is "quyết định thay bạn".
+- Prefer the claim, the judgement, the contrast, the result or the number over the general topic. In "im lặng đâu có nghĩa là đồng ý" the claim is "đâu có nghĩa là đồng ý". In "đừng để người khác quyết định thay bạn" it is "quyết định thay bạn".
 - Never cut a verb from its object or a negation from what it negates: "đừng lấy" or "đừng biến nó" alone says nothing.
 - No filler at the edges: "khó khăn", not "những cái khó khăn"; "kết quả", not "chỉ là kết quả thôi".
 - Never choose grammar or filler words: người ta, các bạn, có thể, như thế nào, rất là, của mình, hiện tại, một điều.
