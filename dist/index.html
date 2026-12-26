@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-DZ_jreO2.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CbJLIx3d.css">
+  <script type="module" crossorigin src="/assets/index-BWOIGddY.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-D6kQfBvO.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -42,15 +42,6 @@
   </main>
 
   <main id="editor" hidden>
-    <header>
-      <button id="back" aria-label="Video khác"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
-      <nav>
-        <button data-tab="cut" aria-pressed="false">Timeline</button>
-        <button data-tab="style" aria-pressed="true">Kiểu chữ</button>
-        <button data-tab="text" aria-pressed="false">Sửa lời</button>
-      </nav>
-      <button id="export" class="primary" aria-label="Xuất MP4" disabled>Xuất</button>
-    </header>
     <div id="edit" hidden>
       <button id="edit-prev" aria-label="Caption trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
       <button id="edit-next" aria-label="Caption sau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
@@ -61,12 +52,22 @@
       <div id="frame"><video id="video" playsinline preload="auto"></video><canvas id="overlay"></canvas></div>
       <div id="status" role="status" hidden><span id="status-text"></span><progress id="bar" max="1"></progress><button id="action" hidden></button><button id="other" hidden></button><button id="hide-status" aria-label="Đóng thông báo">✕</button></div>
     </section>
+    <header>
+      <button id="back" aria-label="Video khác"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+      <nav>
+        <button data-tab="cut" aria-pressed="false">Timeline</button>
+        <button data-tab="style" aria-pressed="true">Kiểu chữ</button>
+        <button data-tab="text" aria-pressed="false">Sửa lời</button>
+      </nav>
+      <button id="export" class="primary" aria-label="Xuất MP4" disabled>Xuất</button>
+    </header>
     <div id="controls">
       <div id="transport">
         <button id="play" aria-label="Phát">▶</button>
         <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Thời điểm" />
         <span id="clock"><span id="time">0:00</span><span id="total"></span></span>
-        <button id="undo" aria-label="Hoàn tác" disabled><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
+        <span id="fixes"><button id="magnet" aria-label="Tự hút các đoạn video khít vào nhau" aria-pressed="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h5v8a2 2 0 0 0 4 0V4h5v8a7 7 0 0 1-14 0zM5 8h5M14 8h5" /></svg></button>
+        <button id="undo" aria-label="Hoàn tác" disabled><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button></span>
       </div>
       <div id="paint" hidden>
         <b id="picked"></b>
@@ -90,7 +91,7 @@
         <button id="reword" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span>Sửa lời</span></button>
         <button id="ink-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"/></svg><span>Màu, font</span></button>
         <button id="hide-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg><span>Ẩn chữ</span></button>
-        <button id="home-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/><circle cx="12" cy="12" r="2"/></svg><span>Vị trí gốc</span></button>
+        <button id="home-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/><circle cx="12" cy="12" r="2"/></svg><span>Về gốc</span></button>
         <button id="all-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1.500"/><rect x="3" y="14" width="18" height="5" rx="1.500"/></svg><span>Chọn hết</span></button>
         <button id="many" data-on="none piece cue mixed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 7h8M13 17h8"/></svg><span>Chọn nhiều</span></button>
         <button id="drop" data-on="piece cue mixed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Xóa</span></button>
@@ -125,10 +126,7 @@
       <button value="">Hủy</button>
     </dialog>
     <section id="tab-style" class="tab">
-      <div id="styles"></div>
-      <label class="field"><span>Cỡ chữ</span><input id="size" type="range" min="40" max="160" /></label>
-      <label class="field"><span>Vị trí lên xuống</span><input id="y" type="range" min="5" max="95" /></label>
-      <label class="field"><span>Chữ phát sáng (bloom): <b id="glow-label"></b></span><input id="glow" type="range" min="0" max="100" step="5" /></label>
+      <p class="hint">Đổi cỡ và vị trí caption: chụm hai ngón hoặc kéo ngay trên video. Muốn đổi hết một lượt: qua Timeline, chọn một caption rồi bấm Chọn hết.</p>
       <label class="line">Chữ phẳng (không nổi khối 3D) <input id="flat" type="checkbox" /></label>
       <label class="line">Tự zoom ở đầu video và câu quan trọng <input id="autoZoom" type="checkbox" /></label>
       <label class="field"><span>Số từ mỗi lần hiện: <b id="per-label"></b></span><input id="perCue" type="range" min="1" max="8" /></label>
@@ -141,11 +139,12 @@
       <label class="line">Màu từ đang đọc <input id="accent" type="color" /></label>
       <p class="hint">Muốn đổi màu chữ nhấn, chữ dẫn, hoặc màu và font riêng từng từ: chạm vào một từ trên video.</p>
       <label class="line">Viết hoa toàn bộ <input id="upper" type="checkbox" /></label>
-      <h2>Thư viện font</h2>
-      <p class="hint">Font thêm vào được lưu trên máy này, dùng cho chữ dẫn, chữ nhấn hoặc từng từ đã chọn. Nhận file .ttf, .otf, .woff.</p>
-      <div id="library"></div>
-      <p id="font-note" class="error" role="alert"></p>
-      <button id="add-font">Thêm font từ máy</button>
+      <details id="fonts"><summary>Thư viện font (<span id="font-count">0</span>)</summary><div>
+        <p class="hint">Font thêm vào được lưu trên máy này, dùng cho chữ dẫn, chữ nhấn hoặc từng từ đã chọn. Nhận file .ttf, .otf, .woff.</p>
+        <div id="library"></div>
+        <p id="font-note" class="error" role="alert"></p>
+        <button id="add-font">Thêm font từ máy</button>
+      </div></details>
     </section>
     <section id="tab-text" class="tab" hidden>
       <p class="hint">Phím xuống dòng: tách caption tại con trỏ. Phím xóa ở đầu dòng: gộp với dòng trên. Thêm, xóa từ hay tách dòng, chữ tự khớp lại theo giọng nói.</p>
