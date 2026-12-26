@@ -1,7 +1,7 @@
 // Cloudflare Worker: serves the app (static assets), turns one short audio chunk into timed words, and art-directs a transcript.
 import { DIRECT } from './prompt.js';
 
-const MODEL = '@cf/zai-org/glm-5.3';
+const MODEL = '@cf/thinkingmachines/inkling-2-small';
 const LANGS = ['vi', 'en'];
 const MAX = 3_000_000; // base64 characters, about 70 s of 16 kHz mono WAV; the app sends 30 s chunks
 const MAX_TEXT = 4000; // characters of transcript per call; the app sends about a minute of speech
