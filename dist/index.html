@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-BWOIGddY.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-D6kQfBvO.css">
+  <script type="module" crossorigin src="/assets/index-Dgnpg_Us.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-V4WojuZ0.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -48,19 +48,21 @@
       <input id="edit-text" type="text" enterkeyhint="done" autocomplete="off" aria-label="Lời của caption" />
       <button id="edit-done" class="primary">Xong</button>
     </div>
+    <div id="top">
     <section id="stage">
       <div id="frame"><video id="video" playsinline preload="auto"></video><canvas id="overlay"></canvas></div>
       <div id="status" role="status" hidden><span id="status-text"></span><progress id="bar" max="1"></progress><button id="action" hidden></button><button id="other" hidden></button><button id="hide-status" aria-label="Đóng thông báo">✕</button></div>
     </section>
-    <header>
-      <button id="back" aria-label="Video khác"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+    <div id="side">
+      <button id="back" aria-label="Video khác"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 11 5-3v8l-5-3"/></svg><span>Video khác</span></button>
       <nav>
-        <button data-tab="cut" aria-pressed="false">Timeline</button>
-        <button data-tab="style" aria-pressed="true">Kiểu chữ</button>
-        <button data-tab="text" aria-pressed="false">Sửa lời</button>
+        <button data-tab="cut" aria-label="Timeline" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="11" height="5" rx="1.5"/><rect x="8" y="14" width="13" height="5" rx="1.5"/></svg><span>Timeline</span></button>
+        <button data-tab="style" aria-label="Kiểu chữ" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg><span>Kiểu chữ</span></button>
+        <button data-tab="text" aria-label="Sửa lời" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span>Sửa lời</span></button>
       </nav>
-      <button id="export" class="primary" aria-label="Xuất MP4" disabled>Xuất</button>
-    </header>
+      <button id="export" class="primary" aria-label="Xuất MP4" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M8 8l4-4 4 4M5 14v5h14v-5"/></svg><span>Xuất</span></button>
+    </div>
+    </div>
     <div id="controls">
       <div id="transport">
         <button id="play" aria-label="Phát">▶</button>
