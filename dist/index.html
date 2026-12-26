@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-YXzfWeEB.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-Dn41ECbB.css">
+  <script type="module" crossorigin src="/assets/index-CP04Fl5n.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-CF4AF-iG.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -84,6 +84,10 @@
     <section id="tab-text" class="tab" hidden>
       <p class="hint">Phím xuống dòng: tách caption tại con trỏ. Phím xóa ở đầu dòng: gộp với dòng trên.</p>
       <p id="mark-hint" class="hint" hidden>Đặt dấu * hai bên để chọn chữ nhấn, ví dụ: đi chậm không phải là *đi sai đường*. Hoặc chạm vào từ trên video để đổi chữ nhấn, màu, font.</p>
+      <details id="mute" hidden><summary>Tắt caption cả đoạn</summary><div>
+        <label>Từ <select id="from"></select></label><label>đến <select id="to"></select></label>
+        <button id="mute-on">Tắt đoạn này</button><button id="mute-off">Bật lại</button>
+      </div></details>
       <div id="cues"></div>
       <button id="again">Nhận dạng lại</button>
     </section>
