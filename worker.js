@@ -22,7 +22,8 @@ async function direct(env, text) {
     messages: [{ role: 'system', content: DIRECT }, { role: 'user', content: text }], temperature: 0.2, max_tokens: 3000,
     chat_template_kwargs: { enable_thinking: false, thinking: false } // thinking takes much longer and can use up every token before the answer
   });
-  return Response.json({ text: (out.response ?? out.choices?.[0]?.message?.content ?? '').trim() });
+  const answer = out.response ?? out.choices?.[0]?.message?.content ?? '';
+  return Response.json({ text: answer.replace(/^\s*#.*$/gm, '').trim() }); // the # line only makes the model think first
 }
 
 export default {
