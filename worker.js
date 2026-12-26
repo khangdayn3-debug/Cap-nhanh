@@ -32,7 +32,7 @@ async function direct(env, text) {
     if (+score < 2 || !screens[n - 1] || words.length > 6) continue;
     screens[n - 1] = screens[n - 1].replace(new RegExp(words.join('\\s+'), 'iu'), m => `\n*${m.replace(/\s+/g, ' ')}*\n`).replace(/\n\s*\n/g, '\n').trim();
   }
-  return Response.json({ text: screens.join('\n\n') });
+  return Response.json({ text: screens.join('\n\n'), dbg: answer });
 }
 
 export default {
