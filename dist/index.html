@@ -10,11 +10,12 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-atIVmy5q.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-v913inkS.css">
+  <script type="module" crossorigin src="/assets/index-BGUsOQdd.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-BGd0u41G.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
+  <input id="font-file" type="file" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf" multiple hidden />
 
   <main id="home">
     <h1>Cap Nhanh</h1>
@@ -44,6 +45,7 @@
       <div id="paint" hidden>
         <b id="picked"></b>
         <div id="swatches"><input id="ink" type="color" value="#ff5a1f" aria-label="Màu khác" /></div>
+        <div id="type"><select id="word-face" aria-label="Font của từ đã chọn"></select><button id="word-font">Thêm font</button></div>
         <button id="plain">Bỏ màu</button>
         <button id="done">Xong</button>
       </div>
@@ -57,7 +59,7 @@
       <label class="field"><span>Cỡ chữ</span><input id="size" type="range" min="40" max="160" /></label>
       <label class="field"><span>Vị trí lên xuống</span><input id="y" type="range" min="5" max="95" /></label>
       <label class="field"><span>Chữ phát sáng (bloom): <b id="glow-label"></b></span><input id="glow" type="range" min="0" max="100" step="5" /></label>
-      <label class="field"><span>Zoom hình theo câu nói: <b id="zoom-label"></b></span><input id="zoom" type="range" min="0" max="100" step="5" /></label>
+      <label class="line">Tự zoom ở đầu video và câu quan trọng <input id="autoZoom" type="checkbox" /></label>
       <label class="field"><span>Số từ mỗi lần hiện: <b id="per-label"></b></span><input id="perCue" type="range" min="1" max="8" /></label>
       <label class="line">Chữ nằm sau người (tách nền) <input id="behind" type="checkbox" /></label>
       <label class="field"><span>Độ khuất sau người</span><input id="deep" type="range" min="0" max="100" step="5" /></label>
@@ -65,11 +67,16 @@
       <label class="line">Font chữ nhấn <select id="face"></select></label>
       <label class="line">Màu chữ <input id="lead" type="color" /></label>
       <label class="line">Màu từ đang đọc <input id="accent" type="color" /></label>
-      <p class="hint">Muốn đổi màu riêng từng từ: chạm vào từ đó trên video.</p>
+      <p class="hint">Muốn đổi màu hoặc font riêng từng từ: chạm vào từ đó trên video.</p>
       <label class="line">Viết hoa toàn bộ <input id="upper" type="checkbox" /></label>
+      <h2>Thư viện font</h2>
+      <p class="hint">Font thêm vào được lưu trên máy này, dùng cho chữ nhấn hoặc từng từ đã chọn. Nhận file .ttf, .otf, .woff.</p>
+      <div id="library"></div>
+      <p id="font-note" class="error" role="alert"></p>
+      <button id="add-font">Thêm font từ máy</button>
     </section>
     <section id="tab-text" class="tab" hidden>
-      <p id="mark-hint" class="hint" hidden>Đặt dấu * hai bên để chọn chữ nhấn, ví dụ: đi chậm không phải là *đi sai đường*. Muốn đổi màu, chạm vào từ trên video.</p>
+      <p id="mark-hint" class="hint" hidden>Đặt dấu * hai bên để chọn chữ nhấn, ví dụ: đi chậm không phải là *đi sai đường*. Muốn đổi màu hoặc font, chạm vào từ trên video.</p>
       <div id="cues"></div>
       <button id="again">Nhận dạng lại</button>
     </section>
