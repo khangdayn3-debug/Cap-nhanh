@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-Dn0KVMWu.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-YgOUjNbZ.css">
+  <script type="module" crossorigin src="/assets/index-Bly4aAxs.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-CYLMyMq1.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -45,7 +45,7 @@
       <div id="paint" hidden>
         <b id="picked"></b>
         <div id="swatches"><input id="ink" type="color" value="#ff5a1f" aria-label="Màu khác" /></div>
-        <div id="type"><select id="word-face" aria-label="Font của từ đã chọn"></select><button id="word-font">Thêm font</button></div>
+        <div id="type"><button id="stress"></button><select id="word-face" aria-label="Font của từ đã chọn"></select><button id="word-font" aria-label="Thêm font">+ Font</button></div>
         <button id="plain">Bỏ màu</button>
         <button id="done">Xong</button>
       </div>
@@ -76,7 +76,8 @@
       <button id="add-font">Thêm font từ máy</button>
     </section>
     <section id="tab-text" class="tab" hidden>
-      <p id="mark-hint" class="hint" hidden>Đặt dấu * hai bên để chọn chữ nhấn, ví dụ: đi chậm không phải là *đi sai đường*. Muốn đổi màu hoặc font, chạm vào từ trên video.</p>
+      <p class="hint">Phím xuống dòng: tách caption tại con trỏ. Phím xóa ở đầu dòng: gộp với dòng trên.</p>
+      <p id="mark-hint" class="hint" hidden>Đặt dấu * hai bên để chọn chữ nhấn, ví dụ: đi chậm không phải là *đi sai đường*. Hoặc chạm vào từ trên video để đổi chữ nhấn, màu, font.</p>
       <div id="cues"></div>
       <button id="again">Nhận dạng lại</button>
     </section>
