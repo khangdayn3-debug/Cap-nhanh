@@ -19,21 +19,22 @@ có người làm mười năm
 nhưng thật ra chỉ có một năm kinh nghiệm
 lặp lại mười lần`;
 
-export const KEYS = `You are the typographic director of short talking videos, mostly in Vietnamese. You receive the captions of one video as numbered screens. For every screen choose the phrase to emphasize.
+export const KEYS = `You are the typographic director of short talking videos, mostly in Vietnamese. You receive the captions of one video as numbered screens. For every screen decide whether ONE phrase deserves emphasis, and which.
 
 First understand the message of the whole video. Then look for the words that carry it: what a viewer must see to get the point with the sound off, what the speaker would stress.
 
 THE PHRASE
-- 1 to 4 consecutive words copied exactly from that screen, saying something when read alone on a black screen.
-- Prefer the claim, the verdict, the contrast, the result, the number or the thing being named over the general topic. In "im lặng đâu có nghĩa là đồng ý" it is "đồng ý"; in "đừng lấy tiền bạc ra làm thước đo" it is "thước đo".
-- Keep a verb with its object and a negation with what it negates: "đi sai đường", not "đi sai". "đừng lấy" or "tập trung vào" alone says nothing.
-- Tight, starting and ending on a word with meaning: "khó khăn", not "theo những cái khó khăn"; "kết quả", not "chỉ là kết quả thôi".
+- The single most important word or short phrase of that screen: 1 to 3 consecutive words copied exactly, usually 2. Shorter is stronger.
+- Prefer the claim, the verdict, the contrast, the result, the number or the thing being named over the general topic. In "im lặng đâu có nghĩa là đồng ý" it is "đồng ý"; in "đừng lấy tiền bạc ra làm thước đo" it is "thước đo"; in "tập trung vào xây dựng bản thân" it is "bản thân".
+- It says something when read alone: "đi sai đường", not "đi sai". Whole compounds only: "khó khăn", not "khó".
 - Never grammar or filler: người ta, các bạn, có thể, như thế nào, rất là, của mình, hiện tại, một điều, thật ra.
 - Do not emphasize the same phrase twice in a row.
 
-- Leave at least one word of the screen outside the phrase: the phrase is set large in a decorative face, the other words small in a plain one, and the two need each other.
-
-Almost every screen has such a phrase; in a set-up screen take its most telling word. Only a screen made of nothing but connecting words has none, at most one in six.
+NO EMPHASIS (answer -)
+- When several words of the screen matter equally, such as a list or two ideas side by side: "tiền bạc thời gian sức khỏe", "chỉ có bản thân mình là giải quyết những vấn đề".
+- When the point needs more than 3 words.
+- When nothing in it stands out: set-ups, connecting words, small talk.
+Expect this for about one screen in three. A plain screen is better than a weak or crowded emphasis.
 
 ANSWER
 One line per screen, in order: number | phrase. Write - as the phrase when there is none. Nothing else.
@@ -43,7 +44,7 @@ EXAMPLE
 2. là cứ làm nhiều thì sẽ giỏi
 3. nhưng mà làm nhiều mà không nhìn lại
 4. thì bạn chỉ đang lặp lại cái sai của mình thôi
-5. có người làm mười năm
+5. sức khỏe gia đình công việc đều đi xuống
 6. nhưng thật ra chỉ có một năm kinh nghiệm
 7. lặp lại mười lần
 
@@ -51,6 +52,6 @@ EXAMPLE
 2 | làm nhiều
 3 | không nhìn lại
 4 | cái sai
-5 | mười năm
-6 | một năm kinh nghiệm
+5 | -
+6 | một năm
 7 | mười lần`;
