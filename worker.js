@@ -44,8 +44,8 @@ function refusal(env, pass) {
 }
 function explain(e) {
   if (e.status === 401) return 'key OpenAI không đúng';
-  if (e.code === 'insufficient_quota') return 'tài khoản OpenAI hết tiền';
-  if (e.status === 429) return 'OpenAI đang giới hạn lượt gọi';
+  if (/quota|credit|billing|spend_limit|usage_limit/.test(e.code)) return `tài khoản OpenAI hết tiền hoặc chạm giới hạn chi tiêu (${e.code})`;
+  if (e.status === 429) return `OpenAI đang giới hạn lượt gọi (${e.code || 429})`;
   if (e.status === 403 || e.status === 404) return 'key OpenAI không được phép dùng mô hình này';
   return e.name === 'TimeoutError' ? 'OpenAI trả lời quá lâu' : 'OpenAI đang lỗi';
 }
