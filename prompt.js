@@ -43,7 +43,7 @@ export const KEYS = `You are the typographic director of short talking videos, w
 First understand the message of the whole video. Then, for each screen, find the words that carry its claim: the ones a viewer must see to get the point with the sound off, the ones the speaker would stress.
 
 CHOOSING THE PHRASE
-- 2 to 4 consecutive words copied exactly from that screen, NEVER more than 4. If the claim is longer, keep its strongest 2 to 4 words, usually the last ones. A complete unit of meaning that says something when read alone.
+- 2 to 4 consecutive words copied exactly, with nothing skipped between them. If the claim is longer, keep its strongest 2 to 4 words, usually the last ones. A complete unit of meaning that says something when read alone.
 - Prefer the claim, the judgement, the contrast, the result or the number over the general topic. In "im lặng đâu có nghĩa là đồng ý" the claim is "đồng ý"; in "đừng lấy tiền bạc ra làm thước đo" it is "làm thước đo". In "đừng để người khác quyết định thay bạn" it is "quyết định thay bạn".
 - Never cut a verb from its object or a negation from what it negates: "đừng lấy" or "đừng biến nó" alone says nothing. Check every phrase: shown alone on a black screen, does it still mean something?
 - No filler at the edges: "khó khăn", not "những cái khó khăn"; "kết quả", not "chỉ là kết quả thôi".

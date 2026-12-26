@@ -22,17 +22,14 @@ async function ask(env, system, text) {
   return (out.response ?? out.choices?.[0]?.message?.content ?? '').trim();
 }
 
-/** The transcript as screens (paragraphs) of rows (lines), the chosen phrases between *asterisks*. */
+/** { text: the transcript as screens (paragraphs) of rows (lines), keys: { screen index: [score 2-3, phrase to enlarge] } } */
 async function direct(env, text) {
   if (!text.trim() || text.length > MAX_TEXT) return fail(400, 'Lời không hợp lệ.');
-  const screens = (await ask(env, ROWS, text)).replaceAll('*', '').split(/\n\s*\n/);
+  const screens = (await ask(env, ROWS, text)).split(/\n\s*\n/);
   const answer = await ask(env, KEYS, screens.map((s, i) => `${i + 1}. ${s.replace(/\s+/g, ' ')}`).join('\n'));
-  for (const [, n, score, phrase] of answer.matchAll(/^\s*(\d+)\s*\|\s*(\d)\s*\|\s*(.+?)\s*$/gm)) {
-    const words = phrase.split(/\s+/).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    if (+score < 2 || !screens[n - 1] || words.length > 6) continue;
-    screens[n - 1] = screens[n - 1].replace(new RegExp(words.join('\\s+'), 'iu'), m => `\n*${m.replace(/\s+/g, ' ')}*\n`).replace(/\n\s*\n/g, '\n').trim();
-  }
-  return Response.json({ text: screens.join('\n\n'), dbg: answer });
+  const keys = {};
+  for (const [, n, score, phrase] of answer.matchAll(/^\s*(\d+)\s*\|\s*([23])\s*\|\s*(.+?)\s*$/gm)) keys[n - 1] = [+score, phrase];
+  return Response.json({ text: screens.join('\n\n'), keys });
 }
 
 export default {
