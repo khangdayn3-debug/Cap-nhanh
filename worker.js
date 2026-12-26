@@ -1,7 +1,7 @@
 // Cloudflare Worker: serves the app (static assets), turns one short audio chunk into timed words, and art-directs a transcript.
-import { DIRECT } from './prompt.js';
+import { SCREENS, KEYS } from './prompt.js';
 
-const MODEL = '@cf/thinkingmachines/inkling-2-small';
+const MODEL = '@cf/qwen/qwen3.8-27b';
 const LANGS = ['vi', 'en'];
 const MAX = 3_000_000; // base64 characters, about 70 s of 16 kHz mono WAV; the app sends 30 s chunks
 const MAX_TEXT = 4000; // characters of transcript per call; the app sends about a minute of speech
@@ -15,15 +15,24 @@ async function transcribe(env, audio, language) {
   return Response.json({ words: (out.segments || []).flatMap(s => s.words || []) });
 }
 
+async function ask(env, system, text) {
+  const out = await env.AI.run(MODEL, {
+    messages: [{ role: 'system', content: system }, { role: 'user', content: text }], temperature: 0.2, max_tokens: 3000,
+    chat_template_kwargs: { enable_thinking: false } // thinking takes much longer and can use up every token before the answer
+  });
+  return (out.response ?? out.choices?.[0]?.message?.content ?? '').trim();
+}
+
 /** { text: one screen per line, [emphasis] in brackets, a leading ! where it is set huge } */
 async function direct(env, text) {
   if (!text.trim() || text.length > MAX_TEXT) return fail(400, 'Lời không hợp lệ.');
-  const out = await env.AI.run(MODEL, {
-    messages: [{ role: 'system', content: DIRECT }, { role: 'user', content: text }], temperature: 0.2, max_tokens: 3000,
-    chat_template_kwargs: { enable_thinking: false, thinking: false } // thinking takes much longer and can use up every token before the answer
-  });
-  const answer = out.response ?? out.choices?.[0]?.message?.content ?? '';
-  return Response.json({ text: answer.replace(/^\s*#.*$/gm, '').trim() }); // the # line only makes the model think first
+  const screens = (await ask(env, SCREENS, text)).split('\n').map(s => s.trim()).filter(Boolean);
+  const answer = await ask(env, KEYS, screens.map((s, i) => `${i + 1}. ${s}`).join('\n'));
+  for (const [, n, score, phrase] of answer.matchAll(/^\s*(\d+)\s*\|\s*([23])\s*\|\s*(.+?)\s*$/gm)) {
+    const s = screens[n - 1] || '', at = s.toLowerCase().lastIndexOf(phrase.toLowerCase()); // the point of a phrase is usually at its end
+    if (at >= 0) screens[n - 1] = `${score > 2 ? '!' : ''}${s.slice(0, at)}[${s.slice(at, at + phrase.length)}]${s.slice(at + phrase.length)}`;
+  }
+  return Response.json({ text: screens.join('\n') });
 }
 
 export default {

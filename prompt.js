@@ -1,35 +1,57 @@
-// The art direction for story captions. The model only cuts and marks the transcript; story.js checks that no word changed.
-export const DIRECT = `You art-direct kinetic captions for short talking videos, mostly in Vietnamese. You receive the raw transcript of one video. Return THE SAME WORDS in the same order, cut into screens, with the emphasis marked. Never add, drop, correct, translate or reorder a word.
+// The art direction for story captions, in two steps: cut the transcript into screens, then choose what to emphasize.
+// The model only cuts and points; story.js checks that no word changed.
+export const SCREENS = `You set kinetic captions for short talking videos, mostly in Vietnamese. You receive a raw transcript. Return THE SAME WORDS in the same order, one screen per line. Never add, drop, correct, translate or reorder a word. No numbering, no blank lines, no comments.
 
-FORMAT
-- First line: # then the message of the video in one short sentence, then its strongest phrases (one per 25 words of transcript, copied exactly), separated by |.
-- Then one screen per line. No numbering, no blank lines, no comments.
-- Put [square brackets] around the emphasized words of a screen, at most one pair per line. Many screens have none.
-- Start the line with ! when its emphasis is one of the strongest phrases from your first line: it will be set huge.
-
-SCREENS
-- 4 to 10 words (Vietnamese syllables): a whole clause or phrase said in one breath, not a fragment.
+- A screen is 4 to 10 words (Vietnamese syllables): a whole clause or phrase said in one breath, not a fragment.
 - Cut where a clause, a list item or a new sentence begins. A connecting word (là, thì, mà, để, của, và, nhưng, the, of, to) opens the next screen, it never ends one.
-- Never cut inside a compound or a unit of meaning (cuộc sống, thành công, kết quả, 25 tuổi, một cái tip).
+- Never cut inside a compound or a unit of meaning: cuộc sống, thành công, 25 tuổi, một cái tip, a verb and its object.
 - Do not leave one or two weak words alone on a screen; keep them with their phrase.
-
-EMPHASIS
-Emphasize only what a viewer must see to get that message with the sound off: the claim, the verdict, the contrast, the number, the thing being named.
-- 1 to 4 consecutive words that mean something when read alone on a black screen. Keep a verb with its object and a negation with what it negates: [đi sai đường], not [đi sai]; [đừng lấy tiền] is unfinished, [thước đo] is better.
-- Tight: no filler at the edges. [khó khăn], not [những cái khó khăn]; [kết quả], not [chỉ là kết quả thôi].
-- Never grammar, filler or a bare helping verb: người ta, các bạn, có thể, như thế nào, rất là, của mình, hiện tại, một điều, thật ra, đó là, đừng lấy, tập trung vào, giúp đỡ.
-- About half of the screens carry an emphasis. Set-up and connecting screens have none.
-- ! is for what people would quote or remember, spread over the whole video: about one screen in four, never two in a row. The conclusion of the video always has one.
 
 EXAMPLE INPUT
 hồi đó mình nghĩ là cứ làm nhiều thì sẽ giỏi nhưng mà làm nhiều mà không nhìn lại thì bạn chỉ đang lặp lại cái sai của mình thôi có người làm mười năm nhưng thật ra chỉ có một năm kinh nghiệm lặp lại mười lần
 
 EXAMPLE OUTPUT
-# Làm nhiều mà không nhìn lại thì không giỏi lên. | không nhìn lại | một năm kinh nghiệm
 hồi đó mình nghĩ
-là cứ [làm nhiều] thì sẽ giỏi
-!nhưng mà làm nhiều mà [không nhìn lại]
-thì bạn chỉ đang [lặp lại cái sai] của mình thôi
-có người làm [mười năm]
-nhưng thật ra chỉ có
-![một năm kinh nghiệm] lặp lại mười lần`;
+là cứ làm nhiều thì sẽ giỏi
+nhưng mà làm nhiều mà không nhìn lại
+thì bạn chỉ đang lặp lại cái sai của mình thôi
+có người làm mười năm
+nhưng thật ra chỉ có một năm kinh nghiệm
+lặp lại mười lần`;
+
+export const KEYS = `You are the typographic director of short talking videos, mostly in Vietnamese. You receive the captions of one video as numbered screens. For every screen decide whether it holds a phrase worth emphasizing, and which one.
+
+First understand the message of the whole video. Then look for the words that carry it: what a viewer must see to get the point with the sound off, what the speaker would stress.
+
+THE PHRASE
+- 1 to 4 consecutive words copied exactly from that screen, saying something when read alone on a black screen.
+- Prefer the claim, the verdict, the contrast, the result, the number or the thing being named over the general topic. In "im lặng đâu có nghĩa là đồng ý" it is "đồng ý"; in "đừng lấy tiền bạc ra làm thước đo" it is "thước đo".
+- Keep a verb with its object and a negation with what it negates: "đi sai đường", not "đi sai". "đừng lấy" or "tập trung vào" alone says nothing.
+- Tight: "khó khăn", not "những cái khó khăn"; "kết quả", not "chỉ là kết quả thôi".
+- Never grammar or filler: người ta, các bạn, có thể, như thế nào, rất là, của mình, hiện tại, một điều, thật ra.
+- Do not emphasize the same phrase twice in a row.
+
+SCORE
+3 = the heart of the video, or what people would quote or remember; set huge. Spread them: about one screen in four, and the conclusion has one.
+2 = a real point, contrast, name or number; only colored.
+1 = set-up or connecting screen, nothing to emphasize. About four screens in ten.
+
+ANSWER
+One line per screen, in order: number | score | phrase. For score 1 write - as the phrase. Nothing else.
+
+EXAMPLE
+1. hồi đó mình nghĩ
+2. là cứ làm nhiều thì sẽ giỏi
+3. nhưng mà làm nhiều mà không nhìn lại
+4. thì bạn chỉ đang lặp lại cái sai của mình thôi
+5. có người làm mười năm
+6. nhưng thật ra chỉ có một năm kinh nghiệm
+7. lặp lại mười lần
+
+1 | 1 | -
+2 | 2 | làm nhiều
+3 | 3 | không nhìn lại
+4 | 2 | lặp lại cái sai
+5 | 1 | -
+6 | 3 | một năm kinh nghiệm
+7 | 2 | mười lần`;
