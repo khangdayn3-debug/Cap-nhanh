@@ -1,5 +1,11 @@
 #if PROBE
 // Only in the build that GitHub tries out on a simulated iPhone: whether the page has inside the app what it has in Safari.
+import Foundation
+
+func note(_ line: String) {
+    let file = URL.documentsDirectory.appending(path: "probe.log"), before = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    try? (before + line + "\n").write(to: file, atomically: true, encoding: .utf8)
+}
 let probe = """
 const out = { secure: isSecureContext, encoder: typeof VideoEncoder, audio: typeof AudioEncoder, lock: 'wakeLock' in navigator, session: 'audioSession' in navigator, agent: navigator.userAgent };
 out.share = !!navigator.canShare?.({ files: [new File(['x'], 'a.mp4', { type: 'video/mp4' })] });

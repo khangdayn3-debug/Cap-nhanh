@@ -8,7 +8,7 @@ let home = URL(string: "https://cap-nhanh.khangdayn3.workers.dev/")!
 
 final class Page: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private var web: WKWebView!
-    private let offline = UIStackView()
+    private let offline = UIStackView(), reason = UILabel()
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
@@ -27,16 +27,15 @@ final class Page: UIViewController, WKNavigationDelegate, WKUIDelegate {
         web.scrollView.contentInsetAdjustmentBehavior = .never // the page keeps clear of the notch itself
         view.addSubview(web)
 
-        let text = UILabel(), again = UIButton(configuration: .filled(), primaryAction: UIAction(title: "Thử lại") { [weak self] _ in self?.open() })
-        text.text = "Không mở được app. Hãy kiểm tra mạng."
-        text.textColor = .white
-        text.numberOfLines = 0
-        text.textAlignment = .center
+        let again = UIButton(configuration: .filled(), primaryAction: UIAction(title: "Thử lại") { [weak self] _ in self?.open() })
+        reason.textColor = .white
+        reason.numberOfLines = 0
+        reason.textAlignment = .center
         offline.axis = .vertical
         offline.spacing = 16
         offline.isHidden = true
         offline.translatesAutoresizingMaskIntoConstraints = false
-        offline.addArrangedSubview(text)
+        offline.addArrangedSubview(reason)
         offline.addArrangedSubview(again)
         view.addSubview(offline)
         NSLayoutConstraint.activate([offline.centerXAnchor.constraint(equalTo: view.centerXAnchor), offline.centerYAnchor.constraint(equalTo: view.centerYAnchor), offline.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48)])
@@ -53,8 +52,13 @@ final class Page: UIViewController, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code == NSURLErrorCancelled { return }
+        reason.text = "Không mở được app. Hãy kiểm tra mạng.\n\n\(error.localizedDescription)"
         web.isHidden = true
         offline.isHidden = false
+        #if PROBE
+        note("failed: \(error)")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.open() }
+        #endif
     }
 
     /// iOS ends the page when it takes too much memory. Its projects are stored, so it can start anew.
@@ -69,7 +73,7 @@ final class Page: UIViewController, WKNavigationDelegate, WKUIDelegate {
     #if PROBE
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         Task {
-            do { print("PROBE", try await webView.callAsyncJavaScript(probe, contentWorld: .page) ?? "nothing") } catch { print("PROBE failed", error) }
+            do { note("PROBE \(try await webView.callAsyncJavaScript(probe, contentWorld: .page) ?? "nothing")") } catch { note("PROBE failed \(error)") }
         }
     }
     #endif
