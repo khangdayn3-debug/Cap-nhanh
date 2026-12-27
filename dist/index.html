@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-BrEhvdge.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CLxgTBBg.css">
+  <script type="module" crossorigin src="/assets/index-I3SbqGhH.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-DfEsYbdQ.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -76,7 +76,7 @@
         <b id="picked"></b>
         <div id="scope" role="group" aria-label="Đổi màu cho"><button data-scope="picked" aria-pressed="true">Từ đã chọn</button><button data-scope="key" aria-pressed="false">Chữ nhấn</button><button data-scope="lead" aria-pressed="false">Chữ dẫn</button><button data-scope="all" aria-pressed="false">Tất cả</button></div>
         <div id="swatches"><input id="ink" type="color" value="#ff5a1f" aria-label="Màu khác" /></div>
-        <div id="type"><button id="stress"></button><button id="break"></button><select id="word-face" aria-label="Font của từ đã chọn"></select><button id="word-font" aria-label="Thêm font">+ Font</button></div>
+        <div id="type"><button id="stress"></button><button id="break"></button><select id="word-face" aria-label="Font của từ đã chọn"></select><button id="word-font" aria-label="Thêm font">+ Font</button><button id="word-sfx"></button></div>
         <button id="plain">Bỏ màu</button>
         <button id="done">Xong</button>
       </div>
@@ -94,6 +94,7 @@
         <button id="fade" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 9 7h6l6 11M7 18v-3M12 18v-7M17 18v-3"/></svg><span>Hòa nhạc</span></button>
         <button id="reword" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span>Sửa lời</span></button>
         <button id="ink-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"/></svg><span>Màu, font</span></button>
+        <button id="ring-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg><span>Gắn tiếng</span></button>
         <button id="hide-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg><span>Ẩn chữ</span></button>
         <button id="stack" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h8M6 10h12M9 15h6M7 20h10"/></svg><span>Một dòng</span></button>
         <button id="home-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/><circle cx="12" cy="12" r="2"/></svg><span>Về gốc</span></button>
@@ -141,7 +142,9 @@
       <p class="hint">Đổi cỡ và vị trí caption: chụm hai ngón hoặc kéo ngay trên video. Muốn đổi hết một lượt: qua Timeline, chọn một caption rồi bấm Chọn hết.</p>
       <label class="line">Chữ phẳng (không nổi khối 3D) <input id="flat" type="checkbox" /></label>
       <label class="line">Tự zoom ở đầu video và câu quan trọng <input id="autoZoom" type="checkbox" /></label>
-      <label class="line">Tự thêm tiếng cho chữ nhấn và con số <input id="sfx" type="checkbox" /></label>
+      <label class="line">Tự thêm tiếng cho chữ <input id="sfx" type="checkbox" /></label>
+      <label class="line sub">Tiếng chữ nhấn <button id="sfx-key"></button></label>
+      <label class="line sub">Tiếng chữ dẫn <button id="sfx-lead"></button></label>
       <label class="field"><span>Số từ mỗi lần hiện: <b id="per-label"></b></span><input id="perCue" type="range" min="1" max="8" /></label>
       <label class="line">Chữ nằm sau người (tách nền) <input id="behind" type="checkbox" /></label>
       <label class="field"><span>Độ khuất sau người</span><input id="deep" type="range" min="0" max="100" step="5" /></label>
