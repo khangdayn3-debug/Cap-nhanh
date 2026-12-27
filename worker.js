@@ -1,5 +1,7 @@
-// Cloudflare Worker: serves the app (static assets), turns one short audio chunk into timed words, and art-directs a transcript.
-import { direct } from './prompt.js';
+// Cloudflare Worker: serves the app (static assets), turns one short audio chunk into timed words, art-directs a transcript and chooses sounds for it.
+import { direct, score } from './prompt.js';
+
+const WRITERS = { '/api/direct': direct, '/api/sound': score };
 
 const MODEL = '@cf/qwen/qwen3.8-27b';
 const LANGS = ['vi', 'en'];
@@ -26,14 +28,15 @@ async function ask(env, system, text) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (!['/api/transcribe', '/api/direct'].includes(url.pathname)) return new Response('Not found', { status: 404 });
+    const write = WRITERS[url.pathname];
+    if (!write && url.pathname !== '/api/transcribe') return new Response('Not found', { status: 404 });
     if (request.method !== 'POST') return fail(405, 'Chỉ nhận POST.');
     // shortcut: only stops other websites from using the free quota, add a rate limit before sharing the link widely
     if (request.headers.get('origin') !== url.origin) return fail(403, 'Không được phép.');
     if (+request.headers.get('content-length') > MAX) return fail(413, 'Dữ liệu quá dài.');
     const body = await request.text(); // audio is already base64: encoding it here would eat the free plan's 10 ms of CPU
     try {
-      if (url.pathname === '/api/direct') return body.trim() && body.length <= MAX_TEXT ? Response.json(await direct((system, text) => ask(env, system, text), body)) : fail(400, 'Lời không hợp lệ.');
+      if (write) return body.trim() && body.length <= MAX_TEXT ? Response.json(await write((system, text) => ask(env, system, text), body)) : fail(400, 'Lời không hợp lệ.');
       return await transcribe(env, body, url.searchParams.get('lang'));
     } catch (e) {
       console.error(e.message);
