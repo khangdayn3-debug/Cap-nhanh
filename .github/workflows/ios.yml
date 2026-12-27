@@ -6,29 +6,35 @@ concurrency: { group: ios, cancel-in-progress: true }
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Page
         shell: bash
         run: mkdir -p out && { npm ci --no-audit --no-fund && npm run build; } 2>&1 | tail -5 | tee out/build.log
+      - name: Engine
+        run: bash ios/engine.sh engine
       - name: IPA
         shell: bash
         run: |
           { bash ios/build.sh iphoneos "$PWD/Payload" && codesign -dv Payload/CapNhanh.app && zip -qry out/CapNhanh.ipa Payload; } 2>&1 | grep -v "^ *[|~^0-9 ]*$" | tee -a out/build.log
       - name: Try it
         shell: bash
-        timeout-minutes: 14
+        timeout-minutes: 18
         run: |
           { bash ios/build.sh iphonesimulator "$PWD/sim" try > /dev/null
           phone=$(xcrun simctl list devices available | grep -m1 'iPhone 17 Pro Max' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$phone" -b > /dev/null
           xcrun simctl install "$phone" sim/CapNhanh.app
+          home=$(xcrun simctl get_app_container "$phone" app.capnhanh.ios data) model=ggml-large-v3-turbo-q5_0.bin
+          mkdir -p "$home/Library/Application Support" "$home/Documents/videos"
+          curl -sSfLo "$home/Library/Application Support/$model" "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/$model"
+          say -v Linh -o "$home/Documents/videos/say.wav" --data-format=LEI16@16000 'Muốn đi xa thì phải đi cùng nhau. [[slnc 2000]] Kiếm được năm tỷ là hạnh phúc rồi đó.'
           sleep 25 # a phone that just started is busy with itself
           xcrun simctl launch "$phone" app.capnhanh.ios
           home=$(xcrun simctl get_app_container "$phone" app.capnhanh.ios data)/Documents seen=0
-          for i in $(seq 600); do
-            names=($(grep -oE '^SHOT [a-z]+' "$home/probe.log" 2>/dev/null | cut -c6-) )
+          for i in $(seq 800); do
+            names=($(grep -oE "^SHOT [a-z]+" "$home/probe.log" 2>/dev/null | cut -c6- || true))
             while [ $seen -lt ${#names[@]} ]; do sleep 1; xcrun simctl io "$phone" screenshot "out/${names[$seen]}.png" > /dev/null 2>&1; [ "${names[$seen]}" = away ] && { xcrun simctl launch "$phone" com.apple.Preferences; sleep 6; xcrun simctl launch "$phone" app.capnhanh.ios; }; seen=$((seen + 1)); done
             grep -q '^PROBE' "$home/probe.log" 2>/dev/null && break; sleep 1
           done

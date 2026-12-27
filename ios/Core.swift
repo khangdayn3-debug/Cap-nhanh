@@ -10,11 +10,13 @@ import WebKit
     struct Ask: Decodable { let path, key, name, type, text, data, kind: String?; let t, x, y, w, h, step: Double?; let most, count: Int?; let play: Bool?; let plan: Plan?; let screen: Screen? }
     struct Box: Encodable { let path: String }
     struct Spot: Encodable { let t: Double }
+    struct Wits: Encodable { let ear: Bool; let mind: String? }
+    struct Words: Encodable { let words: [Ear.Word] }
 
     let stage = Stage()
     unowned let page: Page
     private var picked: CheckedContinuation<PHPickerResult?, Never>?
-    private var screens: [Screen] = [], job: AVAssetExportSession?, search: Task<[Double], Error>?
+    private var screens: [Screen] = [], job: AVAssetExportSession?, search: Task<[Double], Error>?, fetch: Fetch?
 
     init(_ page: Page) {
         self.page = page
@@ -72,6 +74,23 @@ import WebKit
             let task = Task.detached { [weak self] in try await Study.heads(source, step: step, count: count, box: box) { p in Task { @MainActor in self?.tell("looking", p) } } }
             search = task
             return try json(await task.value)
+        // hearing and thinking in the phone
+        case "wits": return try json(Wits(ear: Ear.here, mind: Mind.trouble))
+        case "fetch":
+            UIApplication.shared.isIdleTimerDisabled = true
+            defer { UIApplication.shared.isIdleTimerDisabled = false; fetch = nil }
+            let f = Fetch { [weak self] p in self?.tell("fetching", p) }
+            fetch = f
+            try await f.run()
+        case "unfetch": fetch?.stop()
+        case "words":
+            guard let data = Data(base64Encoded: try need(a.data)) else { throw Trouble("Không nhận được âm thanh.") }
+            UIApplication.shared.isIdleTimerDisabled = true // iOS takes the graphics chip away when the screen goes dark
+            defer { UIApplication.shared.isIdleTimerDisabled = false }
+            let samples = data.withUnsafeBytes { raw in (0..<raw.count / 4).map { raw.loadUnaligned(fromByteOffset: $0 * 4, as: Float.self) } }
+            return try json(Words(words: await Ear.shared.words(samples, lang: a.kind ?? "auto")))
+        case "rest": await Ear.shared.rest()
+        case "think": return try json(await Mind.answer(need(a.data), need(a.text)))
         // preview
         case "place": stage.frame = CGRect(x: a.x ?? 0, y: a.y ?? 0, width: a.w ?? 0, height: a.h ?? 0)
         case "load": return try json(await stage.load(need(a.plan), at: a.t ?? 0, play: a.play ?? false))

@@ -20,7 +20,7 @@ import { loadMatte, cutout, findHeads, headBetween, STEP } from './matte.js';
 import * as T from './timeline.js';
 import { makePlayer } from './player.js';
 import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn } from './film.js';
-import { native, named, Held } from './lib/core.js';
+import { native, named, Held, call, on as notice } from './lib/core.js';
 import { KINDS, css } from './transitions.js';
 import { makeStrip, peaksOf, PEAKS } from './strip.js';
 import { renderEdit, pictureOf, verify } from './render.js';
@@ -1089,8 +1089,11 @@ function waysOf(path, write) {
     return res.json();
   };
   const gemini = (text, signal) => write((system, input) => writeWithGemini(key(), system, input, signal), text);
+  if ($('#engine').value === 'phone') return [text => write((system, input) => call('think', { data: system, text: input }), text)];
   return !key() ? [online] : $('#engine').value === 'gemini' ? [gemini, online] : [online, gemini];
 }
+/** Why the AI of the iPhone gave no answer, when that is known. */
+const excuse = async () => $('#engine').value === 'phone' ? (await call('wits').catch(() => null))?.mind : '';
 async function arrange() {
   const mine = job = new AbortController(), live = () => job === mine, list = words;
   cues = [];
@@ -1103,7 +1106,7 @@ async function arrange() {
   $('#again').disabled = false;
   list.forEach(w => { w.planned = true; });
   keep();
-  if (smart) status(''); else status(OFFLINE, { action: 'Thử lại', onAction: () => { list[0].b = false; rebuild(); } });
+  if (smart) status(''); else status(await excuse() || OFFLINE, { action: 'Thử lại', onAction: () => { list[0].b = false; rebuild(); } });
   rebuild();
 }
 
@@ -1177,8 +1180,18 @@ async function hear(onProgress) {
 const lost = e => e.name === 'NotReadableError' || /I\/O read/i.test(e.message);
 const LOST = 'iPhone không đọc được file video này nữa. Hãy chọn lại video, lời đã sửa vẫn còn.';
 
+/** Brings the recognizer into the iPhone, then goes on with the video. */
+async function fetchEar() {
+  const mine = project, tell = p => project === mine && status(`Đang tải bộ nhận dạng ${Math.round(p * 100)}%, giữ app mở`, { progress: p, action: 'Hủy', onAction: () => call('unfetch') });
+  tell(0); notice('fetching', tell);
+  const failed = await call('fetch').then(() => null, e => e);
+  notice('fetching', () => {});
+  if (project !== mine) return;
+  if (failed) status(failed.message, { error: true, action: 'Tải về', onAction: fetchEar, other: ['Dùng mạng lần này', () => listen(false, true)] }); else listen();
+}
+
 /** Recognizes the video. `again`: a project from before the first recognition was kept; its words stay, only their times are set anew. */
-async function listen(again) {
+async function listen(again, online) {
   const mine = job = new AbortController(), live = () => job === mine;
   const say = (text, progress) => live() && status(again ? 'Đang khớp lại chữ theo giọng nói…' : text, { progress, action: 'Hủy', onAction: () => mine.abort() });
   $('#export').disabled = $('#again').disabled = true;
@@ -1187,9 +1200,11 @@ async function listen(again) {
     const samples = await hear(p => say('Đang tách âm thanh…', p));
     mine.signal.throwIfAborted();
     say('Đang nhận dạng lời nói…', null);
+    const here = $('#engine').value === 'phone' && !online;
+    if (here && !(await call('wits')).ear) throw Object.assign(new Error('Cần tải bộ nhận dạng lời nói vào iPhone: 574 MB, chỉ một lần. Nên dùng Wi-Fi.'), { ear: true });
     const lang = $('#lang').value, gemini = () => hearWithGemini(samples, lang, key(), p => say('Gemini đang nghe lời nói…', p), mine.signal);
     const found = $('#engine').value === 'gemini' ? await gemini()
-      : await transcribe(samples, lang, p => say('Đang nhận dạng lời nói…', p), mine.signal).catch(e => { if (e.spent && key()) return gemini(); throw e; });
+      : await transcribe(samples, lang, p => say('Đang nhận dạng lời nói…', p), mine.signal, here).catch(e => { if (e.spent && key()) return gemini(); throw e; });
     if (!live()) return;
     if (!found.length) throw new Error('Không nghe thấy lời nói trong video.');
     project.heard = found.map(({ text, start, end }) => ({ text, start, end }));
@@ -1206,6 +1221,7 @@ async function listen(again) {
     const canceled = mine.signal.aborted;
     if (again) status(''); // the project works as before; the next time it is opened tries again
     else if (lost(e)) status(LOST, { error: true, action: 'Chọn lại', onAction: () => choose(project) });
+    else if (e.ear) status(e.message, { action: 'Tải về', onAction: fetchEar, other: ['Dùng mạng lần này', () => listen(false, true)] });
     else if (e.busy) status(e.message, { error: true, action: 'Đổi khóa', onAction: () => askKey(listen), other: ['Thử lại', () => listen()] });
     else if (e.spent || e.key) status(e.message, { error: true, action: 'Nhập khóa', onAction: () => askKey(listen) });
     else status(canceled ? 'Đã hủy nhận dạng.' : e.message, { error: !canceled, action: 'Thử lại', onAction: () => listen() });
@@ -1267,7 +1283,8 @@ projects.adoptOld().catch(() => {}).then(listProjects);
 
 $('#lang').value = read('lang') || 'vi';
 $('#lang').onchange = e => write('lang', e.target.value);
-$('#engine').value = read('engine') || 'cloud';
+if (native) { $('#engine').prepend(new Option('Trong iPhone (không cần mạng)', 'phone')); $('#promise').textContent = 'Chọn video, caption tự hiện ra. Video luôn nằm trên máy.'; }
+$('#engine').value = read('engine') || (native ? 'phone' : 'cloud');
 if (!$('#engine').value) $('#engine').value = 'cloud'; // a model that is no longer offered
 const showKey = () => { $('#gemini').hidden = $('#engine').value !== 'gemini' && !key(); $('#saved').hidden = !key(); }; // a saved key can be changed whatever model is picked
 $('#engine').onchange = e => { write('engine', e.target.value); showKey(); };

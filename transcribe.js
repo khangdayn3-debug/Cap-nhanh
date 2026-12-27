@@ -1,7 +1,7 @@
 // Sends the sound (never the picture) to the Worker in short chunks and joins the timed words.
 import { RATE } from './lib/media.js';
 import { chunksToWords, wavFile } from './lib/speech.js';
-import { base64 } from './lib/core.js';
+import { base64, call } from './lib/core.js';
 
 /** Cuts samples into [from, to] pieces of at most `seconds`, each cut at the quietest moment of its last 6 s so words stay whole. */
 export function splitAudio(samples, rate = RATE, seconds = 30) {
@@ -33,18 +33,22 @@ async function send(samples, lang, signal) {
   }
 }
 
-/** Returns [{ uid, text, start, end }]. Up to three chunks are on their way at once. */
-export async function transcribe(samples, lang, onProgress, signal) {
+/** The same, heard by the iPhone itself. */
+const hearHere = async (samples, lang) => (await call('words', { data: await base64(new Blob([samples])), kind: lang })).words;
+
+/** Returns [{ uid, text, start, end }]. Up to three chunks are on their way at once, or one after the other when the phone does it itself (`here`). */
+export async function transcribe(samples, lang, onProgress, signal, here = false) {
   const parts = splitAudio(samples), found = [];
   let next = 0, done = 0;
   const lane = async () => {
     while (next < parts.length) {
+      signal.throwIfAborted();
       const n = next++, [a, b] = parts[n];
-      found[n] = (await send(samples.subarray(a, b), lang, signal))
+      found[n] = (await (here ? hearHere : send)(samples.subarray(a, b), lang, signal))
         .map(w => ({ text: w.word, timestamp: [w.start + a / RATE, w.end + a / RATE] }));
       onProgress(++done / parts.length);
     }
   };
-  await Promise.all([lane(), lane(), lane()]);
+  try { await Promise.all(here ? [lane()] : [lane(), lane(), lane()]); } finally { if (here) call('rest').catch(() => {}); }
   return chunksToWords(found.flat(), samples.length / RATE);
 }
