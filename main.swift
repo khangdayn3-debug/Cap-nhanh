@@ -72,6 +72,7 @@ final class Page: UIViewController, WKNavigationDelegate, WKUIDelegate {
 
     #if PROBE
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        note("loaded")
         Task {
             do { note("PROBE \(try await webView.callAsyncJavaScript(probe, contentWorld: .page) ?? "nothing")") } catch { note("PROBE failed \(error)") }
         }
