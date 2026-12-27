@@ -41,7 +41,8 @@ actor Ear {
                 let token = whisper_full_get_token_data(engine, s, k)
                 guard token.id < whisper_token_eot(engine), let text = whisper_full_get_token_text(engine, s, k) else { continue }
                 let bytes = Data(bytes: text, count: strlen(text)), end = max(last, token.t_dtw >= 0 ? Double(token.t_dtw) / 100 : Double(token.t1) / 100) // a token ends when it is told
-                if bytes.first == 0x20 || found.isEmpty { found.append((bytes, last, end)) } else { found[found.count - 1].bytes += bytes; found[found.count - 1].end = end } // a letter with its accents may come in several tokens
+                let mark = bytes.allSatisfy { ispunct(Int32($0)) != 0 } // a full stop is told at the end of the silence after it
+                if bytes.first == 0x20 || found.isEmpty { found.append((bytes, last, end)) } else { found[found.count - 1].bytes += bytes; if !mark { found[found.count - 1].end = end } } // a letter with its accents may come in several tokens
                 last = end
             }
         }

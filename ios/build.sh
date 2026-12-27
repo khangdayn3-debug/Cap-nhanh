@@ -7,7 +7,7 @@ rm -rf "$app"; mkdir -p "$app"
 [ "$sdk" = iphoneos ] && target=arm64-apple-ios17.0 platform=iPhoneOS part=arm64 || { target=arm64-apple-ios17.0-simulator platform=iPhoneSimulator part=simulator; }
 cp -R ../dist "$app/web"; rm -rf "$app/web/matte" # the phone finds people by itself
 cp blank.mov Info.plist "$app/"
-if [ "${3:-}" = try ]; then flags=(-D PROBE); cat try/walk.js try/probe.js > "$app/probe.js"; cp try/sample.mp4 try/photo.png try/transcribe.json "$app/"; fi
+if [ "${3:-}" = try ]; then flags=(-D PROBE); { cat try/walk.js; sed 's/^export //' ../prompt.js; cat try/probe.js; } > "$app/probe.js"; cp try/sample.mp4 try/photo.png try/transcribe.json "$app/"; fi
 engine=$(find ../engine -name whisper.framework -path '*/ios-arm64*' | grep "$part" | { [ $part = arm64 ] && grep -v simulator || cat; } | head -1)
 mkdir -p "$app/Frameworks"; cp -R "$engine" "$app/Frameworks/"; rm -rf "$app/Frameworks/whisper.framework/"{Headers,Modules}
 xcrun -sdk "$sdk" swiftc -O -swift-version 5 -target "$target" ${flags[@]+"${flags[@]}"} -F "$(dirname "$engine")" -framework whisper -Xlinker -rpath -Xlinker @executable_path/Frameworks ./*.swift -o "$app/CapNhanh"

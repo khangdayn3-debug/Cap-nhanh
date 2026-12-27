@@ -13,8 +13,14 @@
     const { words } = JSON.parse(await webkit.messageHandlers.core.postMessage({ what: 'words', json: JSON.stringify({ data, kind: 'vi' }) }));
     say(`heard in ${((performance.now() - t0) / 1000).toFixed(1)} s: ` + words.map(w => `${w.word.trim()} ${w.start.toFixed(2)}-${w.end.toFixed(2)}`).join(' | '));
   };
+  const think = async () => { // the real task for the language model of the phone
+    const ask = async (data, text) => JSON.parse(await webkit.messageHandlers.core.postMessage({ what: 'think', json: JSON.stringify({ data, text }) }));
+    const t0 = performance.now(), plan = await direct(ask, 'mọi người hay nghĩ là muốn kiếm được nhiều tiền thì phải làm việc thật nhiều nhưng mà sự thật thì không phải vậy người giàu họ không bán thời gian của mình họ xây dựng hệ thống để tiền tự làm ra tiền');
+    say(`thought ${((performance.now() - t0) / 1000).toFixed(1)} s: ` + plan.text.replaceAll('\n', ' / '));
+    say('sounds: ' + JSON.stringify((await score(ask, plan.text.replace(/[[\]]/g, '').split('\n').map((s, i) => `${i + 1}. ${s}`).join('\n'))).picks));
+  };
   addEventListener('load', async () => {
     const shot = async name => { await say('SHOT ' + name); await new Promise(r => setTimeout(r, 5000)); };
-    try { if (await walk(say, shot, () => location.reload())) { await hear().catch(e => say('hearing failed: ' + e)); say('PROBE done'); } } catch (e) { say('PROBE failed: ' + e.message); }
+    try { if (await walk(say, shot, () => location.reload())) { await hear().catch(e => say('hearing failed: ' + e)); await think().catch(e => say('thinking failed: ' + e)); say('PROBE done'); } } catch (e) { say('PROBE failed: ' + e.message); }
   });
 }
