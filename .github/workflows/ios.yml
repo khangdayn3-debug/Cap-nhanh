@@ -1,0 +1,32 @@
+# Builds CapNhanh.ipa on a Mac of GitHub, tries the app on a simulated iPhone and leaves both on the branch ios-out.
+name: iOS
+on: { push: { branches: [ios] } }
+permissions: { contents: write }
+concurrency: { group: ios, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: IPA
+        shell: bash
+        run: |
+          mkdir -p out
+          { bash build.sh iphoneos Payload && codesign -dv Payload/CapNhanh.app && zip -qry out/CapNhanh.ipa Payload; } 2>&1 | tee out/build.log
+      - name: Try it
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          { bash build.sh iphonesimulator sim -D PROBE
+          phone=$(xcrun simctl list devices available | grep -m1 'iPhone 17 Pro Max' | grep -oE '[0-9A-F-]{36}')
+          xcrun simctl bootstatus "$phone" -b > /dev/null
+          xcrun simctl install "$phone" sim/CapNhanh.app
+          xcrun simctl launch --console-pty "$phone" app.capnhanh.ios > out/probe.log 2>&1 &
+          for i in $(seq 60); do grep -q PROBE out/probe.log 2>/dev/null && break; sleep 2; done
+          sleep 2; xcrun simctl io "$phone" screenshot out/screen.png; } 2>&1 | tee out/try.log
+      - name: Hand over
+        if: always()
+        run: |
+          cd out && git init -q -b ios-out && git add -A && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Build of ${{ github.sha }}: ${{ job.status }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-out
