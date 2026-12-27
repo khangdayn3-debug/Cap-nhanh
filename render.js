@@ -2,7 +2,7 @@
 import { Input, Output, BlobSource, BufferTarget, Mp4OutputFormat, ALL_FORMATS, CanvasSink, CanvasSource, AudioBufferSource, QUALITY_HIGH, canEncodeAudio } from 'mediabunny';
 import { mix, HZ } from './mixer.js';
 import { filmOf } from './encoder.js';
-import { KINDS, crossing, drawLook } from './transitions.js';
+import { crossing, drawPicture } from './transitions.js';
 
 const open = file => new Input({ source: new BlobSource(file), formats: ALL_FORMATS }).getPrimaryVideoTrack();
 const even = v => Math.round(v / 2) * 2;
@@ -45,30 +45,13 @@ export async function renderEdit({ shots, sounds, length, fileOf, size: { width,
       heard += value.duration;
     }
   }
-  let n = 0, before = null, after = null; // the shot being written; pictures that stand still in a transition: the last one of the shot before, the first one of the next
-  /** Keeps a picture for later, no larger than needed. */
-  function keep(picture, w, h) {
-    const c = document.createElement('canvas'), k = Math.min(1, 1.4 * Math.max(width / w, height / h));
-    c.width = Math.round(w * k); c.height = Math.round(h * k);
-    c.getContext('2d').drawImage(picture, 0, 0, c.width, c.height);
-    return c;
-  }
-  async function firstOf(s) {
-    if (s.still) { const b = await createImageBitmap(fileOf(s.media)), c = keep(b, b.width, b.height); b.close(); return c; }
-    const track = await open(fileOf(s.media)), got = await new CanvasSink(track, { width, height, fit: 'cover' }).getCanvas(Math.max(await track.getFirstTimestamp(), s.from));
-    return got && got.canvas;
-  }
+  let n = 0; // the shot being written
   async function write(i, picture, w, h) {
     signal.throwIfAborted();
     const t = i / FPS;
     await listen(t);
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, width, height);
-    const zoom = camera ? camera(t) : 1, cross = picture && crossing(shots, n, t), mate = cross && (cross.late ? before : after);
-    if (mate) {
-      const { look, behind = '#000', over = 'b' } = KINDS[cross.kind], now = look(cross.x), sides = { a: cross.late ? mate : picture, b: cross.late ? picture : mate };
-      ctx.fillStyle = behind; ctx.fillRect(0, 0, width, height);
-      for (const side of over === 'b' ? 'ab' : 'ba') if (now[side]) drawLook(ctx, sides[side], ...(sides[side] === mate ? [mate.width, mate.height] : [w, h]), now[side], zoom);
-    } else if (picture) drawLook(ctx, picture, w, h, {}, zoom);
+    if (picture) drawPicture(ctx, picture, w, h, camera ? camera(t) : 1, crossing(shots, n, t));
     octx.clearRect(0, 0, width, height);
     drawOverlay(octx, t, width, height, frame);
     ctx.drawImage(overlay, 0, 0);
@@ -81,14 +64,9 @@ export async function renderEdit({ shots, sounds, length, fileOf, size: { width,
       n = shots.indexOf(s);
       const first = Math.ceil(s.start * FPS - 1e-6), last = Math.min(total, Math.ceil(s.end * FPS - 1e-6));
       if (last <= first) continue;
-      const leave = shots[n + 1]?.enter;
-      if (after) after.width = 0;
-      after = leave ? await firstOf(shots[n + 1]) : null; // before this shot is read: one decoder at a time
-      const done = (picture, w, h) => { if (before) before.width = 0; before = leave ? keep(picture, w, h) : null; };
       if (s.gap || s.still) {
         const picture = s.still ? await createImageBitmap(fileOf(s.media)) : null;
         for (let i = first; i < last; i++) await write(i, picture, picture?.width, picture?.height);
-        if (picture) done(picture, picture.width, picture.height); // a gap has no transitions
         picture?.close();
         continue;
       }
@@ -100,7 +78,6 @@ export async function renderEdit({ shots, sounds, length, fileOf, size: { width,
       for await (const wrapped of sink.canvasesAtTimestamps(times)) {
         if (!wrapped) break;
         await write(i++, wrapped.canvas, size.width, size.height);
-        if (i === last) done(wrapped.canvas, size.width, size.height);
       }
       if (i < last) throw new Error('decoding gave no picture');
     }
@@ -115,7 +92,6 @@ export async function renderEdit({ shots, sounds, length, fileOf, size: { width,
   } finally {
     film?.stop();
     mixed?.return();
-    for (const c of [before, after]) if (c) c.width = 0;
     frame.width = overlay.width = 0; // let iOS reclaim the canvases
   }
 }

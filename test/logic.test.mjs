@@ -330,18 +330,23 @@ assert.ok(spots(e) === '0@0 p@4 8@7' && !e.free && e.main.length === 3, 'the mag
 }
 // transitions
 {
-  const { KINDS, crossing, css } = await import('../transitions.js'), e = T.fresh(10); T.cut(e, 4); T.cut(e, 4.4); // own video at 0-4, 4-4.4, 4.4-10
+  const { KINDS, crossing, at, brush } = await import('../transitions.js'), e = T.fresh(10); T.cut(e, 4); T.cut(e, 4.4); // own video at 0-4, 4-4.4, 4.4-10
   assert.equal(T.shots(e).length, 1); assert.deepEqual(T.cuts(e), [1, 2]);
-  T.cross(e, [1, 2], 'left', 1); const s = T.shots(e);
+  T.cross(e, [1, 2], 'slide', 1); const s = T.shots(e);
   assert.equal(T.untouched(e, 10), false); assert.deepEqual(s.map(s => [s.start, s.end, s.enter?.half.toFixed(2)]), [[0, 4, undefined], [4, 4.4, '0.20'], [4.4, 10, '0.20']]); // never longer than the piece in between
-  assert.equal(T.lanes(e).length, 10); assert.equal(T.sounds(e).length, 1); // the voice does not notice
-  assert.equal(crossing(s, 0, 3.7), null); const c = crossing(s, 0, 3.9), d = crossing(s, 1, 4.1); assert.ok(!c.late && Math.abs(c.x - .25) < 1e-6 && d.late && Math.abs(d.x - .75) < 1e-6 && !crossing(s, 1, 4.3).late && crossing(s, 2, 9) === null);
+  assert.equal(T.lanes(e).length, 10); assert.equal(T.sounds(e).filter(s => !s.media).length, 1); // the voice does not notice
+  assert.equal(crossing(s, 0, 3.7), null); const c = crossing(s, 0, 3.9), d = crossing(s, 1, 4.1); assert.ok(Math.abs(c.x - .25) < 1e-6 && Math.abs(c.secs - .4) < 1e-6 && Math.abs(d.x - .75) < 1e-6 && crossing(s, 1, 4.3).x < .5 && crossing(s, 2, 9) === null);
   T.cut(e, 7); assert.ok(!e.main[3].enter && e.main[2].enter); T.cut(e, 2); assert.deepEqual(e.main.map(p => !!p.enter), [false, false, true, true, false]); // the first half keeps it
   T.swap(e, { lane: 'main', i: 2 }, { media: 'm1', still: true, from: 0, to: Infinity }, true); assert.ok(e.main[2].enter);
   T.lay(e, 'over', 3, { media: 'm2', from: 0, to: 1.2, vol: 0 }); assert.ok(!T.shots(e).some(s => s.start === 4 && s.enter)); // covered by a picture: nothing to see
   T.cross(e, T.cuts(e), '', 1); assert.ok(!e.main.some(p => p.enter));
-  const f = T.fresh(10); T.cut(f, 5); T.cross(f, [1], 'dissolve', 1); f.free = true; T.move(f, [{ lane: 'main', i: 1 }], 1); assert.ok(!T.cuts(f).length && !T.shots(f).some(s => s.enter)); // nothing before it
-  for (const [kind, { look }] of Object.entries(KINDS)) for (const [x, side] of [[0, 'a'], [1, 'b']]) { const l = css(look(x)[side]); assert.ok(+l.opacity === 1 && /^translate\(-?0%,-?0%\) rotate\(-?0deg\) scale\(1\)$/.test(l.transform), kind + x + l.transform); } // begins and ends as the plain picture
+  const f = T.fresh(10); T.cut(f, 5); T.cross(f, [1], 'click', 1); f.free = true; T.move(f, [{ lane: 'main', i: 1 }], 1); assert.ok(!T.cuts(f).length && !T.shots(f).some(s => s.enter)); // nothing before it
+  for (const kind of Object.keys(KINDS)) for (const x of [0, 1]) { const { dx, s, r, split, gain } = at(kind, x); assert.deepEqual([dx, s, r, split, gain].map(v => v + 0), [0, 1, 0, 0, 1], kind + x); assert.ok(brush(x, .5, 320).every(d => !d)); } // begins and ends as the plain picture
+  for (const [kind, { sound, at }] of Object.entries(KINDS)) { // each brings its sound, its loudest moment where the picture wants it
+    const g = T.fresh(10); T.cut(g, 5); T.cross(g, [1], kind, 1); const own = T.sounds(g).find(s => s.media);
+    assert.equal(own.media, sound.media); assert.ok(Math.abs(own.start + sound.hit - (4.5 + at)) < 1e-6);
+    T.cross(g, [1], kind, 1, true); assert.equal(T.sounds(g).length, 1);
+  }
 }
 console.log('ok');
 

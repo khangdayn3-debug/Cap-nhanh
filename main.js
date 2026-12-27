@@ -22,7 +22,7 @@ import { makeGrade, gradePlan } from './grade.js';
 import { makePlayer } from './player.js';
 import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn } from './film.js';
 import { native, named, Held, call, on as notice } from './lib/core.js';
-import { KINDS, css } from './transitions.js';
+import { KINDS, drawPicture } from './transitions.js';
 import { makeStrip, peaksOf, PEAKS } from './strip.js';
 import { renderEdit, pictureOf, verify } from './render.js';
 import { pick } from './encoder.js';
@@ -370,19 +370,26 @@ $('#loud').onclick = $('#volume-done').onclick = () => {
 
 /* Transitions: where two clips of the main track meet. */
 let joint = null, until = Infinity; // the piece whose beginning is being changed; where a preview of it stops
-$('#cross-kinds').append(...[['', { name: 'Không' }], ...Object.entries(KINDS)].map(([kind, { name, look, behind, over }]) => {
-  const b = document.createElement('button'), box = document.createElement('span'), moments = Array.from({ length: 13 }, (_, k) => k / 12);
-  b.dataset.kind = kind; box.textContent = kind ? '' : '⊘'; box.style.background = behind || '';
-  if (kind) box.append(...(over === 'a' ? 'ba' : 'ab').split('').map(side => { // the two pictures themselves, moved the way the video will be
-    const el = document.createElement('i'), frames = moments.map(x => ({ ...css(look(x)[side] ?? { o: 0 }), offset: 0.2 + 0.5 * x }));
-    el.className = side;
-    el.animate([{ ...frames[0], offset: 0 }, ...frames, { ...frames.at(-1), offset: 1 }], { duration: 1600, iterations: Infinity });
-    return el;
-  }));
+let sides = [], playing = 0; // the pictures on either side of it; the next picture of the samples
+$('#cross-kinds').append(...[['', { name: 'Không' }], ...Object.entries(KINDS)].map(([kind, { name, secs }]) => {
+  const b = document.createElement('button'), box = document.createElement(kind ? 'canvas' : 'span');
+  b.dataset.kind = kind;
+  if (kind) { box.width = 84; box.height = 112; } else box.textContent = '⊘';
   b.append(box, name);
-  b.onclick = () => setCross([joint], kind);
+  b.onclick = () => { if (kind && kind !== edit.main[joint].enter?.kind) $('#cross-secs').value = secs; setCross([joint], kind); };
   return b;
 }));
+/** Plays every transition on its button, slower than it is, while the video rests. */
+function sample(now) {
+  if ($('#cross').hidden) return;
+  playing = requestAnimationFrame(sample);
+  if (!player.paused) return;
+  const x = now / 1000 % 1.8 / 0.9 - 0.3;
+  for (const c of document.querySelectorAll('#cross-kinds canvas')) {
+    const p = sides[x < 0.5 ? 0 : 1], { kind } = c.parentElement.dataset, w = p.naturalWidth || p.width;
+    if (w) drawPicture(c.getContext('2d'), p, w, p.naturalHeight || p.height, 1, x > 0 && x < 1 ? { kind, x, secs: KINDS[kind].secs } : null);
+  }
+}
 /** Shows the choices for the cut before piece i. */
 function openCross(i) {
   grade.close();
@@ -390,9 +397,14 @@ function openCross(i) {
   $('#volume').hidden = $('#fades').hidden = $('#tools').hidden = true; $('#cross').hidden = false;
   strip.choose(null);
   player.seek(T.lanes(edit).main[i].at);
-  const pic = (p, last) => { const list = thumbs.get(p.media) || [], t = last ? p.to : p.from, near = list.length && list.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a); return near ? `url(${near.url})` : last ? '#4a5a63' : '#b98a2e'; };
-  const a = pic(edit.main[i - 1], true), b = pic(edit.main[i]);
-  document.querySelectorAll('#cross-kinds i').forEach(el => { el.style.background = `center / cover ${el.className === 'a' ? a : b}`; });
+  sides = [[edit.main[i - 1], true], [edit.main[i], false]].map(([p, last]) => {
+    const list = thumbs.get(p.media) || [], t = last ? p.to : p.from, near = list.length && list.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a);
+    if (near) return Object.assign(new Image(), { src: near.url });
+    const c = Object.assign(document.createElement('canvas'), { width: 66, height: 88 }), ctx = c.getContext('2d');
+    ctx.fillStyle = last ? '#4a5a63' : '#b98a2e'; ctx.fillRect(0, 0, 66, 88);
+    return c;
+  });
+  cancelAnimationFrame(playing); playing = requestAnimationFrame(sample);
   dialCross();
   $('#cross-kinds [aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' });
 }
@@ -400,7 +412,8 @@ function closeCross() { $('#cross').hidden = true; $('#tools').hidden = false; s
 function dialCross() {
   if ($('#cross').hidden) return;
   if (!T.cuts(edit).includes(joint)) return closeCross(); // the clips were changed meanwhile
-  const { kind = '', secs } = edit.main[joint].enter || {}, input = $('#cross-secs');
+  const { kind = '', secs, quiet } = edit.main[joint].enter || {}, input = $('#cross-secs');
+  if (kind) $('#cross-sound').checked = !quiet;
   if (secs) input.value = secs;
   input.nextElementSibling.textContent = seconds(+input.value);
   document.querySelectorAll('#cross-kinds button').forEach(b => { b.ariaPressed = String(b.dataset.kind === kind); });
@@ -409,7 +422,7 @@ function dialCross() {
 /** Sets a transition and plays it once. */
 function setCross(list, kind) {
   player.pause();
-  change(edit => T.cross(edit, list, kind, +$('#cross-secs').value));
+  change(edit => T.cross(edit, list, kind, +$('#cross-secs').value, !$('#cross-sound').checked));
   if (!kind) return;
   const { at } = T.lanes(edit).main[joint], half = $('#cross-secs').value / 2;
   player.seek(at - half - 0.5);
@@ -417,7 +430,7 @@ function setCross(list, kind) {
   until = at + half + 0.5;
 }
 $('#cross-secs').oninput = e => { e.target.nextElementSibling.textContent = seconds(+e.target.value); };
-$('#cross-secs').onchange = () => { const { kind } = edit.main[joint].enter || {}; if (kind) setCross([joint], kind); };
+$('#cross-secs').onchange = $('#cross-sound').onchange = () => { const { kind } = edit.main[joint].enter || {}; if (kind) setCross([joint], kind); };
 $('#cross-all').onclick = () => {
   const list = T.cuts(edit), { kind } = edit.main[joint].enter || {};
   setCross(list, kind);
@@ -1182,6 +1195,7 @@ async function gather(saved, duration) {
   }
   projects.tidyMedia(saved.id, used).catch(() => {});
   for (const lane of ['main', 'over', 'music', 'fx']) edit[lane] = edit[lane].filter(p => !p.media || bellOf(p.media) || found.has(p.media));
+  for (const p of edit.main) if (p.enter && !KINDS[p.enter.kind]) delete p.enter; // a transition the app no longer has
   return { edit: edit.main.some(p => !p.gap) ? edit : T.fresh(duration), found, lost: found.size < used.size };
 }
 /** The user's own Gemini key, kept on this device only. */

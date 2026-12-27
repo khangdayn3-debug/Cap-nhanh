@@ -115,7 +115,7 @@ struct Film {
             var id: CMPersistentTrackID?, turn = CGAffineTransform.identity
             if s.still == true, let path = s.path {
                 guard let image = CIImage(contentsOf: try place(path), options: [.applyOrientationProperty: true, .colorSpace: NSNull()]) else { throw Trouble("Không đọc được một ảnh trong timeline.") }
-                painter.stills[i] = image; painter.firsts[i] = image; painter.lasts[i] = image
+                painter.stills[i] = image
             } else if s.gap != true, let path = s.path {
                 let source = try await Source.of(place(path))
                 guard let video = source.video else { throw Trouble("Một đoạn trong timeline không có hình.") }
@@ -125,13 +125,6 @@ struct Film {
                     try tracks[i % 2]!.insertTimeRange(wanted, of: video, at: from + (wanted.start - moment(s.from)))
                     id = tracks[i % 2]!.trackID; turn = source.turn
                 }
-                let most = CGSize(width: Double(plan.width) * 1.4, height: Double(plan.height) * 1.4), wide = CGSize(width: max(most.width, most.height * source.size.width / max(1, source.size.height)), height: 0)
-                func single(_ t: Double) async -> CIImage? {
-                    let latest = max(source.seen.start.seconds, min(t, source.seen.end.seconds - 0.02))
-                    return try? await CIImage(cgImage: source.pictures(most: wide, exact: true).image(at: moment(latest)).image, options: [.colorSpace: NSNull()])
-                }
-                if s.enter != nil { painter.firsts[i] = await single(s.from) }
-                if i + 1 < plan.shots.count, plan.shots[i + 1].enter != nil { painter.lasts[i] = await single(s.from + s.end - s.start - 0.02) }
             }
             stretches.append(Stretch(CMTimeRange(start: from, end: to), shot: i, track: id, turn: turn, painter: painter, live: live))
         }

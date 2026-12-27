@@ -42,7 +42,7 @@ html:has(#editor:not([hidden])) { overscroll-behavior: none; } /* a drag must no
 @container (max-height: 287px) { #side button { min-height: 40px; } #side span { display: none; } #side div { gap: 0; } } /* too low for the names */
 #stage { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; background: #000; overflow: hidden; touch-action: none; }
 #fixes { flex: none; display: flex; } #undo, #magnet, #unpick { display: grid; place-items: center; width: 44px; padding: 0; border: 0; background: none; } #magnet { color: var(--muted); } #magnet[aria-pressed=true] { color: var(--accent); } #editor:not(.cutting) :is(#magnet, #unpick) { display: none; }
-#frame { position: relative; overflow: hidden; isolation: isolate; } #frame canvas { z-index: 2; }
+#frame { position: relative; overflow: hidden; isolation: isolate; } #frame canvas { z-index: 1; } #frame #overlay { z-index: 2; }
 #frame video, #frame img { object-fit: cover; transform: scale(var(--zoom, 1)); }
 #overlay { touch-action: none; }
 .native, .native body, .native #stage { background: none; } /* the iPhone app shows the picture under the page */
@@ -97,7 +97,8 @@ html:has(#editor:not([hidden])) { overscroll-behavior: none; } /* a drag must no
 .joint svg { width: 18px; height: 18px; fill: currentColor; } .joint[aria-pressed=true] { background: var(--accent); } .joint.open { outline: 2.5px solid var(--accent); outline-offset: 2px; }
 #cross #cross-kinds { justify-content: start; gap: 8px; margin: 8px -16px 4px; padding: 3px 16px; overflow-x: auto; scrollbar-width: none; } #cross-kinds::-webkit-scrollbar { display: none; }
 #cross-kinds button { flex: none; width: 72px; min-height: 0; display: grid; justify-items: center; gap: 5px; padding: 6px 2px; font-size: 12px; line-height: 1.15; white-space: nowrap; } #cross-kinds button[aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
-#cross-kinds span { position: relative; width: 42px; height: 56px; overflow: hidden; border-radius: 6px; background: #000; display: grid; place-items: center; font-size: 22px; } #cross-kinds i { position: absolute; inset: 0; background: center / cover; }
+#cross-kinds :is(span, canvas) { width: 42px; height: 56px; border-radius: 6px; background: #000; display: grid; place-items: center; font-size: 22px; }
+#cross #cross-sound { width: 22px; height: 22px; accent-color: var(--accent); }
 #cross-all { width: 100%; margin-top: 4px; }
 #tools { flex: none; display: flex; padding: 4px 2px; overflow-x: auto; scrollbar-width: none; } #tools::-webkit-scrollbar { display: none; } #tools button { flex: 1 0 auto; display: grid; justify-items: center; gap: 4px; padding: 6px 4px; border: 0; background: none; font-size: 11px; line-height: 1.15; white-space: nowrap; }
 #tools svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }

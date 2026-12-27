@@ -1,7 +1,7 @@
 // The preview. A video that was not edited plays as it always did, with its own sound. An edited one follows the clock of
 // the mixed sound, and two muted <video>s take turns: one shows the current shot while the other waits at the start of the next.
 import { mix } from './mixer.js';
-import { KINDS, crossing, css } from './transitions.js';
+import { crossing, drawPicture } from './transitions.js';
 
 /** `video` is the element already on the page. `on`: { play, pause, draw, ready, error(media) }. */
 export function makePlayer(video, fileOf, on) {
@@ -11,8 +11,10 @@ export function makePlayer(video, fileOf, on) {
     img.alt = ''; v.after(img);
     return { video: v, img, shot: null, goal: null };
   });
+  const canvas = document.createElement('canvas'); // the picture in a transition, over the videos
+  canvas.hidden = true; slots[1].img.after(canvas);
   let shots = [], sounds = [], length = 0, plain = true, now = 0, playing = null, front = slots[0];
-  let audio = null, dressed = false;
+  let audio = null;
 
   const urlOf = media => { if (!urls.has(media)) urls.set(media, URL.createObjectURL(fileOf(media))); return urls.get(media); };
   const element = s => s.shot?.still ? s.img : s.video;
@@ -31,28 +33,14 @@ export function makePlayer(video, fileOf, on) {
   function reveal(s) {
     front = s;
     for (const o of slots) for (const el of [o.video, o.img]) el.style.opacity = o === s && el === element(o) ? 1 : 0;
-    if (!dressed) return;
-    dressed = false;
-    video.parentElement.style.background = '';
-    for (const o of slots) for (const el of [o.video, o.img]) el.style.transform = el.style.clipPath = el.style.zIndex = '';
   }
-  /** Shows both pictures at a moment of a transition; `s` is the one that is playing. */
-  function dress(s, other, { kind, x, late }) {
-    const { look, behind = '', over = 'b' } = KINDS[kind], now = look(x);
-    front = s; dressed = true;
-    video.parentElement.style.background = behind;
-    for (const [o, side] of [[late ? other : s, 'a'], [late ? s : other, 'b']]) for (const el of [o.video, o.img]) {
-      const l = el === element(o) && now[side];
-      if (!l) { el.style.opacity = 0; continue; }
-      const { opacity, transform, clipPath } = css(l);
-      Object.assign(el.style, { opacity, clipPath, transform: transform + ' scale(var(--zoom, 1))', zIndex: side === over ? 1 : 0 });
-    }
-  }
-  /** Has a video stand still at t of its file. */
-  function hold(s, t) {
-    if (s.shot.still) return;
-    if (!s.video.paused) s.video.pause();
-    if (Math.abs(s.video.currentTime - t) > (playing ? 0.2 : 0.03) && s.goal === null && !s.video.seeking) aim(s, t);
+  /** Paints a moment of a transition from what is on screen, or takes the painting away. */
+  function paint(cross) {
+    canvas.hidden = !cross || !front || !loaded(front);
+    if (canvas.hidden) return;
+    const box = video.parentElement, k = Math.min(1.5, devicePixelRatio || 1), w = Math.round(box.clientWidth * k), h = Math.round(box.clientHeight * k), el = element(front);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (w && h) drawPicture(canvas.getContext('2d'), el, el.videoWidth || el.naturalWidth, el.videoHeight || el.naturalHeight, +box.style.getPropertyValue('--zoom') || 1, cross);
   }
   const time = () => plain ? (video.paused ? now : video.currentTime) : playing ? Math.min(length, playing.from + Math.max(0, audio.currentTime - playing.at - (audio.outputLatency || 0))) : now;
 
@@ -60,7 +48,7 @@ export function makePlayer(video, fileOf, on) {
   function show(t) {
     const i = Math.max(0, shots.findLastIndex(s => t >= s.start - 1e-6)), shot = shots[i], next = shots[i + 1];
     if (!shot) return;
-    const s = slots[i % 2], other = slots[(i + 1) % 2], cross = crossing(shots, i, t), mate = cross && (cross.late ? shots[i - 1] : next);
+    const s = slots[i % 2], other = slots[(i + 1) % 2];
     if (shot.gap) reveal(null);
     else {
       give(s, shot);
@@ -75,14 +63,10 @@ export function makePlayer(video, fileOf, on) {
           if (s.video.playbackRate !== rate) s.video.playbackRate = rate;
         }
       }
-      if (mate && other === front && other.shot !== mate && loaded(s)) reveal(s); // lets go of the other one, which is needed
-      if (mate && (other !== front || other.shot === mate)) {
-        give(other, mate);
-        if (loaded(s)) hold(other, cross.late ? mate.from + mate.end - mate.start - 0.02 : mate.from);
-      }
-      if (loaded(s) || !front) if (mate && other.shot === mate && loaded(other)) dress(s, other, cross); else reveal(s); // until it is, the shot before stays
+      if (loaded(s) || !front) reveal(s); // until it is, the shot before stays
     }
-    if (!mate && next && !next.gap && other !== front) { give(other, next); if (next.enter && loaded(s)) hold(other, next.from); } // while it is still on screen it must not jump
+    if (next && !next.gap && other !== front) give(other, next); // while it is still on screen it must not jump
+    paint(crossing(shots, i, t));
     if (loaded(s) && !other.video.paused) other.video.pause();
   }
 
@@ -175,7 +159,7 @@ export function makePlayer(video, fileOf, on) {
       for (const s of slots) s.video.muted = !plain;
       if (plain) {
         give(slots[0], shots[0]); slots[1].video.pause();
-        reveal(slots[0]);
+        reveal(slots[0]); paint(null);
         aim(slots[0], now);
       } else show(now);
       if (was) play();

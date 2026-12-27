@@ -35,44 +35,43 @@ struct Screen: Decodable {
     let items: [Item]?, flips: [Flip]?
 }
 
-struct Look {
-    var o = 1.0, x = 0.0, y = 0.0, s = 1.0, r = 0.0
-    var inset: [Double]?, round: Double?, bands: Double?
-}
+/// How the picture stands in a transition at x, 0 to 1 with the cut at 0.5. The numbers of this and all below are explained in transitions.js.
+struct Pose: Equatable { var dx = 0.0, s = 1.0, r = 0.0, split = 0.0, gain = 1.0, x = 0.5, y = 0.5 }
 
-private func ease(_ x: Double) -> Double { x < 0.5 ? 4 * x * x * x : 1 - pow(2 - 2 * x, 3) / 2 }
-private func part(_ x: Double, _ a: Double, _ b: Double) -> Double { max(0, min(1, (x - a) / (b - a))) }
+private let tip = (x: 0.72, y: 0.27), press = 0.33, pace = 30.0
 
-/// Both pictures of a transition at x, 0 to 1 with the cut at 0.5. One that is not seen is nil.
-func looks(_ kind: String, _ x: Double) -> (a: Look?, b: Look?) {
-    let e = ease(x)
-    func push(_ dx: Double, _ dy: Double) -> (Look?, Look?) { (Look(x: -dx * e, y: -dy * e), Look(x: dx * (1 - e), y: dy * (1 - e))) }
+func pose(_ kind: String, _ x: Double) -> Pose {
+    let late = x >= 0.5, p = max(0, min(1, late ? 2 - 2 * x : 2 * x))
     switch kind {
-    case "black", "white": return x < 0.5 ? (Look(o: 1 - 2 * x), nil) : (nil, Look(o: 2 * x - 1))
-    case "left": return push(1, 0)
-    case "right": return push(-1, 0)
-    case "up": return push(0, 1)
-    case "down": return push(0, -1)
-    case "cover": return (Look(x: -0.3 * e), Look(x: 1 - e))
-    case "in": return (Look(s: 1 + 1.2 * e), Look(o: part(x, 0.3, 0.7), s: 0.5 + 0.5 * e))
-    case "out": return (Look(o: 1 - part(x, 0.3, 0.7), s: 1 - 0.5 * e), Look(s: 1.6 - 0.6 * e))
-    case "spin": return (Look(s: 1 + e, r: 30 * e), Look(o: part(x, 0.4, 0.6), s: 2 - e, r: 30 * e - 30))
-    case "shake":
-        let k = 1 - abs(2 * x - 1), l = Look(x: 0.06 * k * sin(x * 40), y: 0.05 * k * cos(x * 53), s: 1 + 0.2 * k)
-        return x < 0.5 ? (l, nil) : (nil, l)
-    case "wipe": return (Look(), Look(inset: [0, 0, 0, 1 - e]))
-    case "split": return (Look(), Look(inset: [0, (1 - e) / 2, 0, (1 - e) / 2]))
-    case "circle": return (Look(), Look(round: e))
-    case "blinds": return (Look(), Look(bands: e))
-    default: return (Look(), Look(o: x)) // dissolve
+    case "glitch": return Pose(split: 0.042 * p)
+    case "slide": return Pose(dx: late ? 0.95 * pow(p, 4) : -1.1 * pow(p, 5.2))
+    case "flash":
+        var m = Pose(dx: late ? 0.06 * pow(p, 6) : -0.04 * p * p, s: 1 + 0.12 * pow(p, 3), r: 12 * pow(p, 3))
+        if late { m.split = 0.035 * pow(p, 5); m.gain = 1 + 0.9 * pow(p, 1.2) }
+        return m
+    case "click": return Pose(s: late ? 1 - 0.55 * pow(p, 6) : 1 + 1.5 * pow(p, 7), r: late ? 3 * pow(p, 4) : 0, x: tip.x, y: tip.y)
+    default: return Pose()
     }
 }
+private func chance(_ a: Double, _ b: Double) -> Double { let v = sin(a * 127.1 + b * 311.7) * 43758.5453; return v - floor(v) }
+/// Shift of every row, in parts of the width.
+private func brush(_ x: Double, _ secs: Double, _ rows: Int) -> [Double] {
+    var out = [Double](repeating: 0, count: rows)
+    let n = floor(x * secs * pace), power = min(1, (1 - abs(2 * x - 1)) * 2.2), all = Double(rows)
+    if power < 0.25 { return out }
+    for b in 0..<4 where chance(n, Double(b)) >= 0.3 {
+        let middle = chance(n, Double(b + 10)), half = 0.03 + 0.1 * chance(n, Double(b + 20))
+        let from = max(0, Int(floor((middle - half) * all))), to = min(rows, Int(ceil((middle + half) * all)))
+        for i in from..<max(from, to) { out[i] += (chance(Double(i), n + Double(b)) - 0.5) * 0.36 * power * (1 - pow((Double(i) / all - middle) / half, 2)) }
+    }
+    return out
+}
+private let handParts: [[Double]] = [[-0.21, 0, 0.42, 3, 0], [0.27, 1.75, 0.4, 1.2, 0], [0.72, 1.85, 0.4, 1.2, 0], [1.15, 2.05, 0.38, 1, 0], [-0.21, 2.3, 1.74, 1.7, 0], [-0.62, 1.75, 0.46, 1.75, -45]]
 
 /// Paints the frames of one plan. Used from one queue at a time.
 final class Painter {
     let plan: Plan
     var stills: [Int: CIImage] = [:] // photos, by shot
-    var firsts: [Int: CIImage] = [:], lasts: [Int: CIImage] = [:] // pictures that stand still in a transition, by shot
     private let W: Double, H: Double, full: CGRect
     private var kept: (shot: Int, picture: CIImage)?
     private var letters: (screen: Int, pictures: [String: CIImage]) = (-1, [:]) // only of the caption on show: all of them would fill the memory
@@ -99,12 +98,8 @@ final class Painter {
         let zoom = zoom(t), black = CIImage(color: .black).cropped(to: full)
         var out = black
         if let now {
-            if let (kind, x, late) = crossing(i, t), let mate = late ? lasts[i - 1] : firsts[i + 1] {
-                let (a, b) = looks(kind, x), under = (late ? mate : now, a), over = (late ? now : mate, b)
-                if kind == "white" { out = CIImage(color: .white).cropped(to: full) }
-                for (image, look) in kind == "out" ? [over, under] : [under, over] { if let look { out = dressed(image, look, zoom).composited(over: out) } }
-                out = out.cropped(to: full)
-            } else { out = dressed(now, Look(), zoom).composited(over: black).cropped(to: full) }
+            out = filled(now, zoom).composited(over: black)
+            if let (kind, x, secs) = crossing(i, t) { out = crossed(out, kind, x, secs) }
         }
         return captions(t, over: graded(t, out)) // captions keep their own colours
     }
@@ -140,34 +135,94 @@ final class Painter {
         return m.from + (m.to - m.from) * (1 - pow(1 - pow(min(1, (t - m.start) / 0.7), 1.5), 4))
     }
 
-    private func crossing(_ i: Int, _ t: Double) -> (String, Double, Bool)? {
+    private func crossing(_ i: Int, _ t: Double) -> (String, Double, Double)? {
         let s = plan.shots[i]
-        if let e = s.enter, t < s.start + e.half { return (e.kind, 0.5 + (t - s.start) / e.half / 2, true) }
-        if i + 1 < plan.shots.count, let e = plan.shots[i + 1].enter, t > plan.shots[i + 1].start - e.half { return (e.kind, 0.5 - (plan.shots[i + 1].start - t) / e.half / 2, false) }
+        if let e = s.enter, t < s.start + e.half { return (e.kind, 0.5 + (t - s.start) / e.half / 2, e.half * 2) }
+        if i + 1 < plan.shots.count, let e = plan.shots[i + 1].enter, t > plan.shots[i + 1].start - e.half { return (e.kind, 0.5 - (plan.shots[i + 1].start - t) / e.half / 2, e.half * 2) }
         return nil
     }
 
-    /// A picture that fills the frame, changed that way. Heights count from the top here, and from the bottom in Core Image.
-    private func dressed(_ image: CIImage, _ l: Look, _ zoom: Double) -> CIImage {
+    /// A picture that fills the frame.
+    private func filled(_ image: CIImage, _ zoom: Double) -> CIImage {
         let w = image.extent.width, h = image.extent.height, k = max(W / w, H / h)
-        var out = image.transformed(by: CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: (W - w * k) / 2 - image.extent.minX * k, ty: (H - h * k) / 2 - image.extent.minY * k), highQualityDownsample: k < 0.75)
+        let out = image.transformed(by: CGAffineTransform(a: k, b: 0, c: 0, d: k, tx: (W - w * k) / 2 - image.extent.minX * k, ty: (H - h * k) / 2 - image.extent.minY * k), highQualityDownsample: k < 0.75)
             .clampedToExtent().cropped(to: full)
-        if let i = l.inset { out = out.cropped(to: CGRect(x: i[3] * W, y: i[2] * H, width: max(0, 1 - i[1] - i[3]) * W, height: max(0, 1 - i[0] - i[2]) * H)) }
-        if let bands = l.bands {
+        return zoom == 1 ? out : out.transformed(by: CGAffineTransform(translationX: W / 2, y: H / 2).scaledBy(x: zoom, y: zoom).translatedBy(x: -W / 2, y: -H / 2)).cropped(to: full)
+    }
+
+    /// The whole frame in a transition: drawPicture() of transitions.js. Heights count from the top there, and from the bottom in Core Image.
+    private func crossed(_ base: CIImage, _ kind: String, _ x: Double, _ secs: Double) -> CIImage {
+        let now = pose(kind, x), late = x >= 0.5, black = CIImage(color: .black).cropped(to: full)
+        var out = base
+        if kind != "glitch" {
+            let wide = base.composited(over: base.transformed(by: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 2 * W, ty: 0)))
+            let beyond = kind == "slide" ? base.clampedToExtent() : tiled(wide.composited(over: wide.transformed(by: CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: 0, ty: 2 * H))))
+            let N = 24, open = (kind == "click" ? 0.5 : 1) / pace / secs
+            let poses = (0..<N).map { n in let u = x + (Double(n) / Double(N - 1) - 0.5) * open; return pose(kind, late ? max(0.5, u) : min(0.49999, u)) }
+            for (n, m) in poses.enumerated() {
+                let ox = m.x * W, oy = H - m.y * H
+                let one = beyond.transformed(by: CGAffineTransform(translationX: ox + m.dx * W, y: oy).rotated(by: -m.r * .pi / 180).scaledBy(x: m.s, y: m.s).translatedBy(x: -ox, y: -oy)).cropped(to: full)
+                out = n == 0 ? one : faded(one, 1 / Double(n + 1)).composited(over: out)
+            }
+        } else {
+            let rows = 320, shifts = brush(x, secs, rows)
+            if shifts.contains(where: { $0 != 0 }) { // a map of one point a row: 0.5 leaves it where it is
+                let map = shifts.flatMap { [Float(0.5 - $0), 0.5, 0.5, 1] }
+                let image = CIImage(bitmapData: map.withUnsafeBufferPointer { Data(buffer: $0) }, bytesPerRow: 16, size: CGSize(width: 1, height: rows), format: .RGBAf, colorSpace: nil)
+                let torn = CIFilter.displacementDistortion()
+                torn.inputImage = tiled(base); torn.scale = Float(W)
+                torn.displacementImage = image.samplingNearest().transformed(by: CGAffineTransform(scaleX: W, y: H / Double(rows)))
+                out = torn.outputImage?.cropped(to: full) ?? base
+            }
+        }
+        if now.split > 0.0005 {
             let whole = out
-            out = (0..<8).reduce(CIImage.empty()) { $1 == 0 && bands == 0 ? $0 : whole.cropped(to: CGRect(x: 0, y: H - (Double($1) + bands) / 8 * H, width: W, height: bands / 8 * H)).composited(over: $0) }
+            func only(_ r: Double, _ g: Double, _ b: Double, _ side: Double) -> CIImage {
+                whole.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: g, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: b, w: 0)])
+                    .transformed(by: CGAffineTransform(translationX: side * now.split * W, y: 0)).composited(over: black).cropped(to: full)
+            }
+            out = [only(0, 1, 0, 0), only(0, 0, 1, 1)].reduce(only(1, 0, 0, -1)) { $1.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: $0]) }
         }
-        if let round = l.round {
-            let hole = CIFilter.radialGradient(), radius = Float(round * hypot(W, H) / 2)
-            hole.center = CGPoint(x: W / 2, y: H / 2); hole.radius0 = max(0, radius - 1); hole.radius1 = radius
-            hole.color0 = .white; hole.color1 = .clear
-            out = masked(out, hole.outputImage!)
+        if now.gain > 1 {
+            let g = now.gain
+            out = out.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: g, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: g, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: g, w: 0)]).applyingFilter("CIColorClamp")
         }
-        let s = l.s * zoom
-        if s != 1 || l.x != 0 || l.y != 0 || l.r != 0 {
-            out = out.transformed(by: CGAffineTransform(translationX: W / 2 + l.x * W, y: H / 2 - l.y * H).rotated(by: -l.r * .pi / 180).scaledBy(x: s, y: s).translatedBy(x: -W / 2, y: -H / 2))
+        if kind == "click", let hand = hand(x) { out = hand.composited(over: out) }
+        return out.cropped(to: full)
+    }
+
+    /// Repeats a picture without end.
+    private func tiled(_ image: CIImage) -> CIImage {
+        let f = CIFilter.affineTile()
+        f.inputImage = image; f.transform = .identity
+        return f.outputImage!
+    }
+
+    /// The hand that clicks, and the rays of the click.
+    private func hand(_ x: Double) -> CIImage? {
+        guard x >= 0.12, x <= 0.84, let g = CGContext(data: nil, width: Int(W), height: Int(H), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        let o = min(1, (x - 0.12) / 0.07, (0.84 - x) / 0.1), y = 0.06 * pow(max(0, 1 - (x - 0.12) / 0.16), 2), s = 1 - 0.14 * max(0, 1 - abs(x - press) / 0.07), rays = (x - press) / 0.12
+        g.translateBy(x: 0, y: H); g.scaleBy(x: 1, y: -1) // from the top, as on the page
+        g.translateBy(x: tip.x * W, y: (tip.y + y) * H); g.scaleBy(x: W / 10, y: W / 10)
+        if rays > 0, rays < 1 {
+            g.setStrokeColor(red: 1, green: 1, blue: 1, alpha: 1); g.setLineWidth(0.12); g.setLineCap(.round)
+            for i in 0..<7 {
+                let a = Double.pi * (0.75 + Double(i) / 5), from = 0.45 + 0.75 * rays, to = from + 0.6 * sin(.pi * rays)
+                g.move(to: CGPoint(x: cos(a) * from, y: sin(a) * from)); g.addLine(to: CGPoint(x: cos(a) * to, y: sin(a) * to)); g.strokePath()
+            }
         }
-        return faded(out, l.o)
+        g.rotate(by: -.pi / 10); g.scaleBy(x: s, y: s)
+        for (grey, more) in [(0.07, 0.04), (1.0, 0.0)] {
+            g.setFillColor(red: grey, green: grey, blue: grey, alpha: 1)
+            for p in handParts {
+                let w = p[2] + 2 * more, h = p[3] + 2 * more, round = 0.19 + more
+                g.saveGState()
+                g.translateBy(x: p[0] + p[2] / 2, y: p[1] + p[3] / 2); g.rotate(by: p[4] * .pi / 180)
+                g.addPath(CGPath(roundedRect: CGRect(x: -w / 2, y: -h / 2, width: w, height: h), cornerWidth: min(round, w / 2), cornerHeight: min(round, w / 2), transform: nil)); g.fillPath()
+                g.restoreGState()
+            }
+        }
+        return g.makeImage().map { faded(CIImage(cgImage: $0, options: [.colorSpace: NSNull()]), o) }
     }
 
     private func faded(_ image: CIImage, _ o: Double) -> CIImage {

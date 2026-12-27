@@ -34,10 +34,10 @@ globalThis.walk = async (say, shot, reload) => {
   $('#play').click(); await nap(1200); say('stopped at ' + at().toFixed(2)); await shot('played');
   if (globalThis.webkit?.messageHandlers?.core && location.protocol === 'capnhanh:') { await shot('away'); await nap(12000); await shot('back'); } // the phone goes to another app and returns
   $('[data-tab=cut]').click(); await nap(600); await go(4); $('#cut').click(); await nap(500); $('#unpick').click(); await nap(400);
-  $('.joint').click(); await nap(400); kind('Đẩy trái'); await nap(300); await rest();
+  $('.joint').click(); await nap(400); kind('Glitch'); await nap(300); await rest();
   await go(4.1); await nap(700); await shot('push');
   await go(11.5); $('#add-picture').click(); (await till('the question', () => $('#where').open && $('#where button[value=main]'))).click(); await nap(1500); $('#unpick').click(); await nap(400);
-  document.querySelectorAll('.joint')[1].click(); await nap(400); kind('Mở tròn'); await nap(300); await rest();
+  document.querySelectorAll('.joint')[1].click(); await nap(400); kind('Click'); await nap(300); await rest();
   const loud = $('#loud-voice'); loud.value = 150; for (const e of ['input', 'change']) loud.dispatchEvent(new Event(e)); await nap(600);
   $('[data-tab=style]').click(); await nap(300); $('#sfx').click(); await nap(1500);
   $('[data-tab=cut]').click(); await nap(800); say(pieces() + ' ' + $('#total').textContent); await go(13); await shot('photo');

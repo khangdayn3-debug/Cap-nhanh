@@ -2,7 +2,7 @@
 // video for good; onTimeline() tells when they are heard after cutting, so a cut can always be undone or pulled back open.
 //   main:  [{ from, to, media?, still?, vol? }]  one after the other; without `media` it is the project's own video;
 //          { gap: true, from: 0, to } is an empty stretch
-//          enter: { kind, secs }  the transition from the piece before it, half of it on either side of the cut; takes no time, see transitions.js
+//          enter: { kind, secs, quiet }  the transition from the piece before it, half of it on either side of the cut; takes no time, see transitions.js
 //   free:  the magnet is off: pieces of the main track stay where they are and can stand apart
 //   over:  [{ at, from, to, media, still?, vol }]  pictures that cover the main one
 //   voice: null while the sound follows the main track, else [{ at, from, to }] on its own
@@ -14,6 +14,7 @@
 //   adjust: [{ at, from: 0, to, still: true, row, color }]  layers of colour adjustments (color.js) over everything below them;
 //          a piece of main or over may carry `color` of its own
 //   mute:  the sound of every clip is off; music, effects and a voice on its own track are not
+import { KINDS } from './transitions.js';
 const SHORT = 0.2, LONG = 60, LAYER = 36000; // seconds: the shortest piece, the longest photo, the longest layer
 const len = p => p.to - p.from, end = p => p.at + len(p), near = 1e-3;
 
@@ -46,7 +47,7 @@ export function shots(edit) {
   }
   under(t, length);
   const list = joined(out), long = s => s.end - s.start;
-  return list.map((s, i) => s.enter ? { ...s, enter: { kind: s.enter.kind, half: Math.min(s.enter.secs, long(s), long(list[i - 1])) / 2 } } : s); // a short piece leaves room for the transition at its other end
+  return list.map((s, i) => s.enter ? { ...s, enter: { ...s.enter, half: Math.min(s.enter.secs, long(s), long(list[i - 1])) / 2 } } : s); // a short piece leaves room for the transition at its other end
 }
 /** Where colours are changed, in the order of applying: [{ start, end, color }], first those of the clips, then the layers from the lowest row up. */
 export function grades(edit) {
@@ -104,7 +105,7 @@ export function snap(ends, d, marks, reach) {
 /** The pieces of the main track, by number, that another one stands right before: there a transition can be. */
 export const cuts = ({ main }) => main.flatMap((p, i) => i && !p.gap && !main[i - 1].gap ? [i] : []);
 /** Sets the transition into these pieces, or takes it away when there is no kind. */
-export function cross(edit, list, kind, secs) { for (const i of list) if (kind) edit.main[i].enter = { kind, secs }; else delete edit.main[i].enter; }
+export function cross(edit, list, kind, secs, quiet) { for (const i of list) if (kind) edit.main[i].enter = { kind, secs, ...(quiet && { quiet }) }; else delete edit.main[i].enter; }
 /** The pieces of music, by number, that begin where another one ends: there the two can blend. */
 export const joints = ({ music }) => music.flatMap((p, i) => { const o = music[i - 1]; return o && Math.abs(end(o) - p.at) < 0.05 ? [i] : []; });
 /** Whether piece i of the music just goes on with the song before it, which was only cut there: blending them is not heard. */
@@ -126,7 +127,13 @@ export function sounds(edit) {
     const stop = Math.min(length, end(p) + (on || 0)), rise = into || !whole(i) && p.rise, fall = on ? stop - end(p) : !whole(i + 1) && p.fall;
     return { start: p.at, end: stop, media: p.media, from: p.from, loud: p.vol, ...(rise > 0 && { rise }), ...(fall > 0 && { fall }) };
   }));
-  return [...(edit.mute && !edit.voice ? [] : of(voice, edit.loud)), ...clips, ...tune, ...of(fx)].filter(s => s.loud > 0 && s.end - s.start > near);
+  const swishes = shots(edit).flatMap(({ start, enter }) => { // every transition brings its own
+    const { sound, at } = KINDS[enter?.kind] || {};
+    if (!sound || enter.quiet) return [];
+    const t = start + (2 * at - 1) * enter.half - sound.hit, from = Math.max(0, -t);
+    return [{ start: t + from, end: Math.min(length, t + sound.long), media: sound.media, from, loud: 1 }];
+  });
+  return [...(edit.mute && !edit.voice ? [] : of(voice, edit.loud)), ...clips, ...tune, ...of(fx), ...swishes].filter(s => s.loud > 0 && s.end - s.start > near);
 }
 
 /* ---------- captions ---------- */

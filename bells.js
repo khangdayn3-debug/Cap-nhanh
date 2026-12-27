@@ -3,6 +3,7 @@
 import { isOff } from './captions.js';
 import { peaksOf } from './strip.js';
 import { KIT } from './kit.js';
+import { KINDS } from './transitions.js';
 
 const RATE = 48000;
 /** `hit`: seconds into the sound at which the word shows. `for`: the words it is given to by itself, in turns. */
@@ -16,7 +17,8 @@ export const BELLS = {
   pop: { name: 'Bóp nhẹ', hit: 0.02, long: 0.3, for: 'lead' },
   tick: { name: 'Tách', hit: 0.02, long: 0.3, for: 'lead' },
   drop: { name: 'Giọt nước', hit: 0.02, long: 0.4, for: 'lead' },
-  type: { name: 'Gõ phím', hit: 0.02, long: 0.3, for: 'lead' }
+  type: { name: 'Gõ phím', hit: 0.02, long: 0.3, for: 'lead' },
+  ...Object.fromEntries(Object.values(KINDS).map(({ sound: { media, ...about } }) => [media, about])) // those of the transitions
 };
 const turns = kind => Object.keys(BELLS).filter(id => BELLS[id].for === kind), KEYS = turns('key'), LEADS = turns('lead');
 const FIGURE = /\d|^(triệu|tỷ|tỉ|nghìn|ngàn|trăm|million|billion|thousand|hundred|percent)$/i;
@@ -141,7 +143,30 @@ function bend(out, at, f0, f1, slide, fall, loud) {
     out[i] += loud * Math.sin(phase) * Math.min(1, t / 0.002) * 10 ** (-t / fall);
   }
 }
+/** Crackle: noise that holds each value for 1 to `rough` samples, dying away, a tenth left after `fall`; with `gate`, broken off and on again as often a second. */
+function crackle(out, at, secs, rough, fall, loud, gate) {
+  let seed = 7, v = 0, left = 0, on = true;
+  const next = () => (seed = seed * 48271 % 2147483647) / 2147483647, start = Math.round(at * RATE);
+  for (let i = 0; i < secs * RATE && start + i < out.length; i++) {
+    if (gate && i % Math.round(RATE / gate) === 0) on = next() > 0.3;
+    if (left-- <= 0) { v = next() * 2 - 1; left = Math.floor(next() * rough); }
+    if (on) out[start + i] += loud * v * 10 ** (-i / RATE / fall);
+  }
+}
 const MAKE = {
+  'x-glitch'(out) { // torn pieces of hum and static
+    crackle(out, 0, 0.46, 5, 1.2, 0.14, 26); crackle(out, 0, 0.46, 70, 1.5, 0.1, 17);
+    for (let i = 0; i < 0.46 * RATE; i++) { const t = i / RATE, hz = [62, 124, 62, 93, 310, 62, 186][Math.floor(t * 15)]; out[i] += (t > 0.34 && t < 0.39 ? 0 : 0.09) * Math.sign(Math.sin(2 * Math.PI * hz * t)) * Math.min(1, i / 100); }
+  },
+  'x-slide'(out, hit) { air(out, hit, 0.34, 220, 800, 0.95); air(out, hit + 0.13, 0.32, 110, 260, 1.6); bend(out, hit, 130, 62, 0.3, 0.6, 0.12); },
+  'x-flash'(out, hit) { // the shutter, the thump, the sizzle of the bulb
+    bend(out, 0, 2600, 1500, 0.01, 0.02, 0.2); crackle(out, 0, 0.03, 3, 0.02, 0.25);
+    crackle(out, hit, 0.45, 2, 0.05, 0.25); crackle(out, hit, 0.4, 5, 0.4, 0.09); bend(out, hit, 190, 70, 0.05, 0.12, 0.45); bend(out, hit, 900, 300, 0.03, 0.05, 0.3);
+    tone(out, hit, 6200, 0.01, 0.4, 0.025);
+  },
+  'x-click'(out, hit) { // down, and up again
+    for (const [late, k, low] of [[0, 1, 1], [0.15, 0.7, 0.2]]) { crackle(out, hit + late, 0.02, 2, 0.006, 0.5 * k); bend(out, hit + late, 760, 600, 0.01, 0.018, 0.4 * k * low); bend(out, hit + late, 4300, 3600, 0.006, 0.01, 0.3 * k); }
+  },
   ting(out, hit) {
     air(out, hit, 0.22, 900, 5200, 0.1);
     [[0, 1], [0.13, 0.35], [0.24, 0.16], [0.37, 0.07]].forEach(([late, k]) => { // the later ones are the glitter
