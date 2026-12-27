@@ -1,0 +1,290 @@
+// The timeline on screen. It scrolls under a fixed line, the moment being shown. Tap a piece to choose it, then pull its
+// ends or drag it, a picture also up or down to the other row: while the magnet is on, a piece of the main track changes places with the others. Two fingers change the scale.
+import { lanes, reach, space, trim, move, slot, reorder, landing, joints, cuts } from './timeline.js';
+
+const TILE = 40, WAVE = { main: '#3fd6ab', voice: '#3fd6ab', music: '#b795ff', fx: '#ff8fa6' }, HIGH = { cues: 32, over: 44, main: 54, voice: 34, music: 34, fx: 34 }, GAP = 5;
+export const PEAKS = 20; // loudness values per second
+
+/** Loudness over time, 0 to 255, for the drawn wave. */
+export function peaksOf(samples, rate) {
+  const hop = rate / PEAKS, out = new Uint8Array(Math.ceil(samples.length / hop));
+  let most = 0.05;
+  for (const x of samples) if (Math.abs(x) > most) most = Math.abs(x);
+  for (let i = 0; i < out.length; i++) {
+    let top = 0;
+    for (let k = Math.round(i * hop), end = Math.min(samples.length, Math.round((i + 1) * hop)); k < end; k++) top = Math.max(top, Math.abs(samples[k]));
+    out[i] = 255 * top / most;
+  }
+  return out;
+}
+
+/**
+ * `state()` gives { edit, cues, length, files: media => ({ name, duration, peaks, thumbs }) }; `player` is moved by scrolling;
+ * `change(fn)` runs an edit; `chosen()` hears that the selection changed; `cue(i, again)` that a caption was tapped, `again` when it was chosen before;
+ * `cross(i)` that the mark between piece i of the main track and the one before it was tapped, `crossed()` tells which one is open;
+ * `addFx()` that the empty track of effects was tapped; `climb(sel, t)` moves a picture to the other row, to start at t.
+ */
+export function makeStrip(box, player, { state, change, chosen, cue, addFx, climb, cross, crossed }) {
+  const rail = box.firstElementChild, make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
+  let scale = 62, sels = [], many = false, count = 0, dragged = false; // pixels per second; chosen { lane, i }, captions under 'cues'; whether taps add up; captions there were
+  const at = (lane, i) => sels.findIndex(s => s.lane === lane && s.i === i);
+  const pieces = () => sels.filter(s => s.lane !== 'cues');
+  const secs = t => t.toFixed(1).replace('.', ',') + ' giây';
+
+  // What did not change since the last drawing is used again, as making it takes long on a phone.
+  let kept = new Map(), next = new Map(), tags = new WeakMap(), given = 0;
+  const tag = o => { if (!o) return 0; if (!tags.has(o)) tags.set(o, ++given); return tags.get(o); };
+  function same(about, make) {
+    const key = about.join('|'), el = kept.get(key)?.pop() ?? make();
+    if (el.style.translate) el.style.translate = '';
+    if (next.has(key)) next.get(key).push(el); else next.set(key, [el]);
+    return el;
+  }
+  const wave = (lane, file, from, to, wide, high) => same(['wave', lane, tag(file.peaks), from, to, wide, high], () => paintWave(WAVE[lane], file.peaks, from, to, wide, high));
+  const tiles = (p, file) => same(['tiles', tag(file?.thumbs), p.from, p.to, p.still, scale], () => makeTiles(p, file));
+  function paintWave(color, peaks, from, to, wide, high) {
+    const c = make('canvas', ''), k = Math.min(1, 4000 / wide), ctx = c.getContext('2d');
+    c.width = Math.ceil(wide * k); c.height = high; c.style.cssText = `width:${wide}px;height:${high}px`;
+    ctx.fillStyle = color;
+    for (let x = 0; x < c.width; x += 3) {
+      const a = Math.floor((from + (to - from) * x / c.width) * PEAKS), b = Math.max(a + 1, Math.floor((from + (to - from) * (x + 3) / c.width) * PEAKS));
+      let top = 0;
+      for (let i = a; i < b; i++) top = Math.max(top, peaks[i] || 0);
+      const h = Math.max(1.5, high * top / 255);
+      ctx.fillRect(x, high - h, 2, h);
+    }
+    return c;
+  }
+  function makeTiles(p, file) {
+    const row = make('span', 'tiles'), wide = (p.to - p.from) * scale, step = Math.max(TILE, wide / 120);
+    for (let x = 0; file?.thumbs?.length && x < wide; x += step) {
+      const t = p.still ? 0 : p.from + x / scale, near = file.thumbs.reduce((a, b) => Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a), pic = make('i', '');
+      pic.style.cssText = `width:${step}px;background-image:url(${near.url})`;
+      row.append(pic);
+    }
+    return row;
+  }
+
+  /** Follows a finger from pointerdown, scrolling along at the sides; done(seconds, pixels down) is called once when it lifts. Only `tall` ones go up and down. */
+  function drag(e, [least, most], moved, done, tall) {
+    if (e.button) return;
+    e.preventDefault(); e.stopPropagation();
+    const on = e.currentTarget, x0 = e.clientX, y0 = e.clientY, from = here();
+    let d = 0, y = 0, x = x0, turn = 0;
+    const go = () => { d = Math.max(least, Math.min(most, (x - x0 + here() - from) / scale)); moved(d, y); };
+    const side = () => {
+      const { left, right } = box.getBoundingClientRect(), by = Math.min(0, x - left - 36) + Math.max(0, x - right + 36), was = box.scrollLeft;
+      if (by && d > least && d < most) { box.scrollLeft += by / 4; if (box.scrollLeft !== was) go(); }
+      turn = requestAnimationFrame(side);
+    };
+    dragged = false;
+    player.pause();
+    on.setPointerCapture(e.pointerId);
+    on.onpointermove = e => {
+      x = e.clientX; if (tall) y = e.clientY - y0;
+      if (!dragged && Math.abs(x - x0) < 4 && Math.abs(y) < 10) return;
+      if (!dragged) { dragged = true; turn = requestAnimationFrame(side); }
+      go();
+    };
+    on.onpointerup = on.onpointercancel = e => {
+      on.onpointermove = on.onpointerup = on.onpointercancel = null;
+      cancelAnimationFrame(turn);
+      if (dragged && e.type === 'pointerup' && (d || y)) done(d, y); else if (dragged) draw();
+    };
+  }
+
+  /** Slopes where music swells and falls, crossed where it blends into the next. */
+  function ramps(p, i) {
+    const { edit, length } = state(), blend = joints(edit).includes(i) && p.blend, over = Math.max(0, p.at + p.to - p.from - length);
+    return [[blend ? 'blend' : 'rise', blend || p.rise, 'left', 0], ['fall', !(joints(edit).includes(i + 1) && edit.music[i + 1].blend) && p.fall, 'right', over]].filter(r => r[1]).map(([name, secs, side, off]) => {
+      const el = make('i', 'ramp ' + name);
+      el.style.cssText = `${side}:${off * scale}px;width:${Math.min(secs, p.to - p.from - off) * scale}px`;
+      return el;
+    });
+  }
+  function piece(lane, p, i, top, file) {
+    const el = make('button', 'piece ' + lane), wide = (p.to - p.from) * scale, x = p.at * scale, on = at(lane, i) >= 0, sel = { lane, i };
+    const name = lane === 'music' || lane === 'fx' ? file?.name || 'Âm thanh' : lane === 'voice' ? 'Giọng nói' : p.still ? 'Ảnh' : p.media ? 'Video ghép' : 'Video';
+    el.style.cssText = `left:${x}px;top:${top}px;width:${Math.max(4, wide - 2)}px;height:${HIGH[lane]}px`;
+    el.ariaLabel = `${name}, ${secs(p.to - p.from)}`; el.ariaPressed = String(on);
+    const pic = lane === 'main' || lane === 'over', heard = lane === 'main' && !p.media && !state().edit.voice; // the voice is drawn on the video until it has a track of its own
+    if (pic) el.append(tiles(p, file));
+    if (heard && file?.peaks) el.append(wave(lane, file, p.from, p.to, Math.max(4, wide - 2), 16));
+    else if (!pic && file?.peaks) el.append(wave(lane, file, p.from, p.to, Math.max(4, wide - 2), HIGH[lane] - 12));
+    if (lane === 'music') el.append(...ramps(p, i));
+    const about = w => [!pic && name, (on || p.media && pic) && secs(w)].filter(Boolean).join(' · '), label = make('small', '', about(p.to - p.from));
+    el.append(label);
+    el.classList.toggle('quiet', heard && !!state().edit.mute);
+    el.onclick = () => dragged || tap(sel);
+    if (!on) return [el];
+    const { edit } = state(), slide = (list, d, y = 0) => { for (const q of list) q.style.translate = `${d * scale}px ${y}px`; };
+    const tall = pic && sels.length === 1, down = y => lane === 'over' ? Math.max(0, y) : Math.min(0, y), far = y => tall && Math.abs(down(y)) > HIGH.over * 0.6, land = make('i', 'land');
+    /** Shows that the piece goes to the other row, and in the main one between which pieces. */
+    const aim = (d, y) => {
+      el.classList.toggle('far', far(y));
+      if (lane !== 'over' || !far(y)) return land.remove();
+      land.style.cssText = `left:${landing(edit, p.at + d, p.to - p.from).at * scale - 3}px;top:${top + HIGH.over + GAP}px;height:${HIGH.main}px`;
+      if (!land.isConnected) rail.append(land);
+    };
+    if (lane !== 'main' || edit.free) {
+      el.classList.add('loose');
+      el.onpointerdown = e => {
+        const all = pieces().filter(s => s.lane !== 'main' || edit.free), rest = all.some(s => s.lane === 'main') ? [] : sels.filter(s => s.lane === 'cues'); // captions get other numbers when the video moves
+        const [least, most] = space(edit, all), hold = d => Math.max(least, Math.min(most, d));
+        drag(e, tall ? [-p.at, Math.max(most, state().length - p.at)] : [least, most], (d, y) => { slide(rail.querySelectorAll('.loose, .end'), far(y) ? d : hold(d), tall ? down(y) : 0); aim(d, y); },
+          (d, y) => far(y) ? climb(sel, p.at + d) : hold(d) ? choose([...change(edit => move(edit, all, hold(d))), ...rest]) : draw(), tall);
+      };
+    } else if (edit.main.length > 1) {
+      el.classList.add('loose');
+      el.onpointerdown = e => {
+        const finger = player.time + (e.clientX - box.getBoundingClientRect().left - box.clientWidth / 2) / scale, others = [...rail.querySelectorAll('.piece.main')], ends = lanes(edit).main;
+        let to = i;
+        drag(e, [-ends[i].at - 1, ends.at(-1).at + 1], (d, y) => {
+          to = far(y) ? i : slot(edit, i, finger + d, 24 / scale);
+          slide([el, ...rail.querySelectorAll('.end')], d, tall ? down(y) : 0); aim(d, y);
+          others.forEach((q, k) => { if (k !== i) slide([q], k > i && k <= to ? p.from - p.to : k < i && k >= to ? p.to - p.from : 0); }); // they make room
+        }, (d, y) => far(y) ? climb(sel, p.at + d) : to === i ? draw() : choose(change(edit => reorder(edit, i, to))), tall);
+      };
+    }
+    if (sels.length > 1) return [el];
+    const ends = ['left', 'right'].map(side => {
+      const h = make('span', 'end ' + side, side === 'left' ? '‹' : '›');
+      h.style.cssText = `left:${side === 'left' ? x - 16 : x + wide - 2}px;top:${top}px;height:${HIGH[lane]}px`;
+      h.onpointerdown = e => drag(e, reach(state().edit, sel, side, file?.duration ?? 0), d => {
+        h.style.translate = d * scale + 'px';
+        const now = wide + (side === 'left' ? -d : d) * scale;
+        el.style.width = Math.max(4, now - 2) + 'px'; if (side === 'left') el.style.left = x + d * scale + 'px';
+        label.textContent = about(now / scale);
+      }, d => choose(change(edit => trim(edit, sel, side, d))));
+      return h;
+    });
+    return [el, ...ends];
+  }
+
+  /** Beside the start of the clips: turns the sound of all of them off and on. */
+  function hush(off, top) {
+    const el = make('button', 'hush');
+    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z${off ? 'M16 9.5l5 5M21 9.5l-5 5' : 'M15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12'}"/></svg>${off ? 'Bật' : 'Tắt'} tiếng clip`;
+    el.style.cssText = `top:${top}px;height:${HIGH.main}px`;
+    el.ariaPressed = String(!!off);
+    el.onclick = () => change(edit => { edit.mute = !edit.mute; });
+    return el;
+  }
+
+  /** Between two clips: opens the choice of transitions. Left out where it would cover them, or be in the way of the ends of a chosen one. */
+  function marks(edit, main, top) {
+    const wide = p => (p.to - p.from) * scale;
+    return cuts(edit).filter(i => at('main', i) < 0 && at('main', i - 1) < 0 && Math.min(wide(main[i]), wide(main[i - 1])) >= 40).map(i => same(['joint', i, main[i].at, top, scale, main[i].enter?.kind, crossed() === i], () => {
+      const el = make('button', 'joint');
+      el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6v12l8-6zM20 6v12l-8-6z"/></svg>';
+      el.style.cssText = `left:${main[i].at * scale - 14}px;top:${top + HIGH.main / 2 - 13}px`;
+      el.ariaLabel = 'Chuyển cảnh'; el.ariaPressed = String(!!main[i].enter); el.classList.toggle('open', crossed() === i);
+      el.onclick = () => dragged || cross(i);
+      return el;
+    }));
+  }
+
+  function draw() {
+    if (!seen()) return;
+    obey();
+    const { edit, cues, length, files } = state(), all = lanes(edit), half = box.clientWidth / 2, out = [];
+    const left = sels.filter(s => s.lane === 'cues' ? cues.length === count && cues[s.i] : (s.lane !== 'voice' || edit.voice) && all[s.lane][s.i] && !all[s.lane][s.i].gap);
+    count = cues.length;
+    if (left.length < sels.length) { sels = left; chosen(); }
+    rail.style.cssText = `margin-left:${half}px;width:${length * scale + half}px`;
+    const step = [1, 2, 5, 10, 30, 60, 300].find(s => s * scale >= 56) || 600;
+    for (let t = 0; t <= length; t += step) out.push(same(['tick', t, scale], () => {
+      const mark = make('span', 'tick', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
+      mark.style.left = t * scale + 'px';
+      return mark;
+    }));
+    let top = 24;
+    cues.forEach((c, i) => {
+      const text = c.words.map(w => w.text).join(' '), on = at('cues', i) >= 0;
+      out.push(same(['cue', i, c.start, c.end, c.words[0].off, on, scale, length, text], () => {
+      const el = make('button', 'piece cues', text);
+      el.style.cssText = `left:${c.start * scale}px;top:${top}px;width:${Math.max(3, (Math.min(c.end, length) - c.start) * scale - 2)}px;height:${HIGH.cues}px`;
+      el.classList.toggle('off', !!c.words[0].off);
+      el.ariaPressed = String(on);
+      el.onclick = () => { if (dragged) return; const again = at('cues', i) >= 0 && sels.length === 1; if (!again || many) tap({ lane: 'cues', i }); cue(i, again && !many); };
+      return el;
+      }));
+    });
+    top += HIGH.cues + GAP;
+    for (const lane of ['over', 'main', 'voice', 'music', 'fx']) {
+      if (lane === 'fx' && !all.fx.length) {
+        const add = make('button', 'none');
+        add.append(make('span', '', '+ Hiệu ứng âm thanh'));
+        add.style.cssText = `left:0;width:${Math.max(180, length * scale)}px;top:${top}px;height:${HIGH.fx}px`;
+        add.onclick = () => dragged || addFx();
+        out.push(add);
+      } else if (lane === 'voice' && !edit.voice || !all[lane].length) continue;
+      all[lane].forEach((p, i) => {
+        if (p.gap) return;
+        const file = files(p.media), now = () => piece(lane, p, i, top, file);
+        if (at(lane, i) >= 0) out.push(...now());
+        else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, top, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
+      });
+      if (lane === 'main') out.push(hush(edit.mute, top), ...marks(edit, all.main, top));
+      if (lane === 'main') box.parentElement.style.setProperty('--main', top + 'px');
+      top += HIGH[lane] + GAP;
+    }
+    rail.style.height = top + 'px';
+    box.parentElement.style.setProperty('--rail', top + 2 + 'px');
+    kept = next; next = new Map();
+    const stay = new Set(out);
+    for (const el of [...rail.children]) if (!stay.has(el)) el.remove();
+    let place = rail.firstChild;
+    for (const el of out) if (el === place) place = el.nextSibling; else rail.insertBefore(el, place);
+    follow();
+  }
+  /** Chooses one piece, a list of them, or nothing. */
+  function choose(next) { sels = [next ?? []].flat(); chosen(); draw(); }
+  function tap(s) {
+    const k = at(s.lane, s.i);
+    if (many) choose(k < 0 ? [...sels, s] : sels.toSpliced(k, 1)); else choose(k < 0 || sels.length > 1 ? s : null);
+  }
+  /** Keeps the moment being shown under the line. */
+  function follow() { if (!seen()) return; obey(); const x = player.time * scale; if (Math.abs(here() - x) > 1) { box.scrollLeft = x; known = here(); } }
+  const here = () => Math.max(0, box.scrollLeft); // Safari goes below zero when it bounces
+  let known = 0; // where the strip was last: anywhere else, a finger has moved it, though the event may still be on its way
+  let away = true; // a strip that was hidden comes back at its beginning; no finger did that
+  function seen() {
+    if (!box.clientWidth) { away = true; return false; }
+    if (away) { away = false; known = here(); }
+    return true;
+  }
+  function obey() {
+    if (!seen()) return;
+    if (Math.abs(here() - known) <= 1 || pinch) return;
+    known = here();
+    if (player.paused) player.seek(known / scale);
+  }
+  box.onscroll = obey;
+  box.addEventListener('pointerdown', () => { dragged = false; player.paused || player.pause(); });
+  box.addEventListener('wheel', () => player.paused || player.pause(), { passive: true });
+
+  let pinch = null; // the rail is stretched while two fingers move, and drawn anew when they lift
+  const apart = e => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  box.addEventListener('touchstart', e => { if (e.touches.length === 2) pinch = { from: apart(e), by: 1 }; }, { passive: true });
+  box.addEventListener('touchmove', e => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    pinch.by = Math.max(8 / scale, Math.min(240 / scale, apart(e) / pinch.from));
+    rail.style.transformOrigin = player.time * scale + 'px 0'; rail.style.transform = `scaleX(${pinch.by})`;
+  }, { passive: false });
+  const lift = e => { if (!pinch || e.touches.length > 1) return; scale *= pinch.by; pinch = null; dragged = true; rail.style.transform = ''; draw(); };
+  box.addEventListener('touchend', lift); box.addEventListener('touchcancel', lift);
+  let wide = 0; // its height follows from what is drawn
+  new ResizeObserver(() => { if (box.clientWidth !== wide) { wide = box.clientWidth; draw(); } }).observe(box);
+
+  return {
+    draw, follow, choose, tap,
+    /** The chosen piece when it is the only thing chosen. */
+    get sel() { return sels.length === 1 ? pieces()[0] ?? null : null; },
+    get pieces() { return pieces(); },
+    get cues() { return sels.filter(s => s.lane === 'cues').map(s => s.i); },
+    /** Whether every tap adds to what is chosen. */
+    get many() { return many; }, set many(on) { many = on; }
+  };
+}

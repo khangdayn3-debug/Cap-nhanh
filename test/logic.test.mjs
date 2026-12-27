@@ -1,0 +1,344 @@
+import assert from 'node:assert/strict';
+import { breakLines, makeCues, place, retime, drawCaption, dragged } from '../captions.js';
+import { applyPlan, tidy, planLocally, storyCues, stress } from '../story.js';
+import { sync, voiceOf } from '../sync.js';
+import { planCamera, zoomAt } from '../camera.js';
+import { headBetween } from '../matte.js';
+import { splitAudio } from '../transcribe.js';
+import worker from '../worker.js';
+import { wordsOf } from '../gemini.js';
+import * as T from '../timeline.js';
+import { fromOld, idOf, titleOf } from '../projects.js';
+
+const w = (text, start, end) => ({ text, start, end });
+const words = [w('Xin', 0, .3), w('chào.', .3, .6), w('Hôm', .7, .9), w('nay', .9, 1.1), w('mình', 2.5, 2.8)];
+const cues = makeCues(breakLines(words, 4));
+assert.deepEqual(cues.map(c => c.words.map(x => x.text).join(' ')), ['Xin chào.', 'Hôm nay', 'mình'], 'splits at sentence end and pause');
+assert.ok(cues.every((c, i) => !cues[i + 1] || c.end <= cues[i + 1].start), 'cues never overlap');
+for (const max of [1, 3, 4, 8]) for (let n = 1; n < 20; n++) {
+  const c = makeCues(breakLines(Array.from({ length: n }, (_, i) => w('w' + i, i * .3, i * .3 + .2)), max));
+  assert.ok(c.every(x => x.words.length >= 1 && x.words.length <= max) && c.flatMap(x => x.words).length === n, `even split ${n}/${max}`);
+}
+const say = text => text.split(' ').map((x, i) => w(x, i * .3, i * .3 + .28));
+assert.ok(!makeCues(breakLines(say('đừng cố gắng làm hài lòng tất cả mọi người nhé mình vẫn hạnh phúc'), 4)).some(c => c.words[0].text === 'phúc'), 'compounds stay together');
+const talk = say('Đó là đừng lấy đồ thị thành công của người khác đi chậm không phải là đi sai đường');
+const flat = list => list.map((x, i) => (x.b ? '|| ' : '') + (x.em ? '*' : '') + x.text).join(' ');
+assert.ok(applyPlan(talk, { text: '1. Đó là đừng lấy thành [công] của người khác\n\nĐi chậm\nkhông phải là đi [sai đường.]' }), 'a dropped word does not break the plan');
+assert.equal(flat(talk), '|| Đó là đừng lấy đồ thị || *thành *công của người khác || đi chậm không phải là đi *sai *đường', 'compounds are completed, short screens merge');
+for (const [text, from, to, want] of [
+  ['chỉ là kết quả thôi', 0, 4, 'kết quả'], ['nhẹ nhàng hơn rất là nhiều', 0, 2, 'nhẹ nhàng hơn'], ['vấn đề nhỏ', 1, 2, 'vấn đề nhỏ'], ['bạn có đi', 1, 1, null]
+]) {
+  const ws = say(text), span = tidy(ws, from, to);
+  assert.equal(span && ws.slice(span[0], span[1] + 1).map(x => x.text).join(' '), want);
+}
+assert.equal(applyPlan(say('một câu hoàn toàn khác'), { text: 'xin chào các bạn' }), false, 'a made-up answer is refused');
+const whole = say('Giao thiệp càng nhiều');
+applyPlan(whole, { text: '[Giao thiệp càng nhiều]' });
+assert.equal(flat(whole), '|| Giao thiệp càng nhiều', 'too much to emphasize: nothing is');
+const three = say('đi sai đường');
+applyPlan(three, { text: '[đi sai đường]' });
+assert.ok(three.some(x => x.em) && three.some(x => !x.em), 'an emphasis never fills its screen');
+const many = say('tiền bạc và thời gian của các bạn');
+applyPlan(many, { text: '[tiền bạc] và [thời gian] của các bạn' });
+assert.ok(!many.some(x => x.em), 'two emphases cancel each other');
+for (const [from, pick, want] of [['công ty Lộc Phát tụi em', [2, 3], 'công ty *Lộc *Phát tụi em'], ['công ty *Lộc *Phát tụi em', [2, 3], 'công ty Lộc Phát tụi em'],
+  ['công ty *Lộc Phát tụi em', [3], 'công ty *Lộc *Phát tụi em'], ['*công ty Lộc Phát tụi em', [2, 3], 'công ty *Lộc *Phát tụi em'], ['*công *ty *Lộc Phát', [1], '*công ty Lộc Phát']]) {
+  const ws = say(from).map(x => ({ ...x, em: x.text[0] === '*', text: x.text.replace('*', '') }));
+  stress(ws, new Set(pick.map(i => ws[i])));
+  assert.equal(flat(ws), want, 'emphasis by hand from: ' + from);
+}
+const pace = storyCues(talk);
+assert.ok(pace.every(c => Math.abs(c.start - Math.max(0, c.words[0].start - .08)) < 1e-9 && c.words.every((w, i) => c.at[i] <= w.start)), 'screens open with the voice and no word comes late');
+assert.ok(pace.every((c, i) => c.end > c.start && (!i || c.start >= pace[i - 1].end) && c.at.every(a => a >= c.start && a < c.end)), 'screens never overlap');
+const moves = pace.map(c => c.move).filter(m => m !== undefined);
+assert.ok(moves.length > 1 && moves.every((m, i) => !i || m !== moves[i - 1]) && pace.every(c => (c.move !== undefined) === c.words.some(w => w.em)), 'emphasis comes in another way each time');
+const kept = retime(pace[2].words, 'đi *chậm* không phải là *đi lạc*', true);
+assert.deepEqual([kept[0].b, kept.map(x => x.em)], [true, [false, true, false, false, false, true, true]], 'asterisks set the emphasis');
+const solo = say('hôm nay mình nói về thành công trong cuộc sống của các bạn trẻ bây giờ');
+planLocally(solo);
+assert.ok(solo[0].b && solo.some(x => x.em) && storyCues(solo).flatMap(c => c.parts.flat()).length === solo.length, 'the offline plan keeps every word');
+assert.equal(retime(words.slice(0, 2), 'Xin chao')[1].start, .3, 'same count keeps times');
+assert.equal(retime([{ ...words[0], color: '#f00' }, words[1]], 'Xin một chào')[0].color, '#f00', 'a colored word keeps its color');
+const re = retime(words.slice(0, 2), 'a b c');
+assert.ok(re.length === 3 && re[0].start === 0 && Math.abs(re[2].end - .6) < 1e-9, 'new count fills the same span');
+assert.equal(retime([{ ...words[0], font: 'script' }, words[1]], 'Xin một chào')[0].font, 'script', 'a word keeps its own font');
+assert.deepEqual(retime(words.slice(0, 2), ' '), [], 'empty text deletes');
+assert.deepEqual(makeCues([...re, ...words.slice(2)]).map(c => c.words.length), [3, 2, 1], 'an edit leaves the other lines alone');
+
+const shot = (start, end, em) => ({ start, end, words: [{ ...w('nói', start, end), em }] });
+const shots = planCamera([shot(0, 2), shot(2, 4, true), shot(4, 6), shot(6, 8, true), shot(8.2, 10, true), shot(10, 12)]);
+const sizes = Array.from({ length: 12 * 60 }, (_, i) => zoomAt(shots, i / 60)), settled = t => +zoomAt(shots, t).toFixed(3);
+assert.deepEqual([0, 1.5, 3.5, 5.5, 7.5, 8.1, 9.5, 11.5].map(settled), [1.39, 1, 1.25, 1, 1.25, 1.25, 1.25, 1], 'an opening move, then close only while an important caption shows');
+assert.deepEqual([0, 1.5, 3.5].map(t => +zoomAt(planCamera([shot(0.2, 2, true), shot(2, 4)]), t).toFixed(3)), [1, 1.39, 1], 'important first words: the opening closes in');
+assert.ok(sizes.every((z, i) => z >= 1 && z <= 1.39 && (!i || Math.abs(z - sizes[i - 1]) < 0.04)), 'the picture always fills the frame and never jumps');
+assert.equal(zoomAt([], 5), 1, 'off means still');
+
+const seat = (head, deep = 40) => place(1920, { y: 70, deep }, { head }, 300, 170);
+assert.deepEqual([seat(undefined).behind, seat(1).behind, seat(0.1).behind, seat(0.5).behind], [false, false, false, true], 'behind the head only when there is one and room above it');
+assert.ok(seat(0.5).top + 300 > 960 && seat(0.5, 100).top > seat(0.5).top && seat(0.1).top === seat(undefined).top, 'the last line dips behind the head');
+assert.deepEqual([headBetween([.4, .3, 1, .5], 0, .6, () => 1), headBetween([1, 1], 0, 1, () => 1), headBetween([.3], 0, .2, () => 1.25)], [.3, 1, .25], 'the highest point counts, zoom included');
+
+const old = fromOld('words:a:b.mov:123', words);
+assert.deepEqual([old.id, old.name, old.size, old.duration], [idOf({ name: 'a:b.mov', size: 123 }), 'a:b.mov', 123, 2.8], 'work from before projects existed is found by the same video');
+assert.deepEqual([titleOf(old), titleOf({ words: [], name: 'x' })], ['Xin chào. Hôm nay mình', 'x']);
+
+const rate = 100, loud = new Float32Array(70 * rate).fill(.5);
+loud.fill(0, 27 * rate, 28 * rate); // the pause where the first cut belongs
+const parts = splitAudio(loud, rate);
+assert.ok(parts[0][1] >= 27 * rate && parts[0][1] <= 28 * rate, 'cuts in the pause');
+assert.ok(parts.every(([a, b], i) => b - a <= 30 * rate && a === (parts[i - 1]?.[1] ?? 0)) && parts.at(-1)[1] === loud.length, 'covers everything');
+
+const call = (init, run) => worker.fetch(new Request('https://a.dev/api/transcribe?lang=vi', { method: 'POST', body: 'AAAA', ...init }), { AI: { run } });
+const headers = { origin: 'https://a.dev' }, word = { word: ' Xin', start: 0, end: 1 };
+let sent;
+const ok = await call({ headers }, async (model, input) => { sent = input; return { segments: [{ words: [word] }, {}] }; });
+assert.deepEqual(await ok.json(), { words: [word] });
+assert.equal(sent.language, 'vi');
+assert.equal((await call({ headers: { origin: 'https://evil.dev' } })).status, 403, 'other sites refused');
+assert.equal((await call({ headers, body: 'A'.repeat(3_000_001) })).status, 400, 'oversized refused');
+assert.equal((await call({ headers }, async () => { throw new Error('4006: daily free allocation of 10,000 neurons used'); })).status, 429);
+const answers = ['Đi chậm nhé\nkhông phải là đi sai đường\nvậy thôi', '1 | đi chậm\n2 | đi sai đường\n3 | -\n9 | lạc'];
+const plan = await worker.fetch(new Request('https://a.dev/api/direct', { method: 'POST', body: 'xin chào', headers }), { AI: { run: async () => ({ choices: [{ message: { content: answers.shift() } }] }) } });
+assert.deepEqual(await plan.json(), { text: '[Đi chậm] nhé\nkhông phải là [đi sai đường]\nvậy thôi' });
+const mutedOne = say('xin chào các bạn').map(w => ({ ...w, off: true }));
+assert.deepEqual(drawCaption(null, 1080, 1920, .1, storyCues(mutedOne), { style: 'story' }), [], 'a caption turned off is never drawn');
+assert.ok(retime(mutedOne, 'xin chào', true).every(w => w.off), 'and stays off when its text is edited');
+// The voice says six words, half a second each, with a pause from 1.5 to 3 s.
+const heard = 'công trình đợt này là hai'.split(' ').map((text, i) => ({ text, start: i * .5 + (i > 2) * 1.5, end: i * .5 + .5 + (i > 2) * 1.5 }));
+const at = (text, H = heard, voice) => { const ws = text.split(' ').map(text => ({ text })); sync(ws, H, voice, 0, 5); return ws.map(w => +w.start.toFixed(2)); };
+assert.deepEqual(at('công trình này là 2'), [0, .5, 3, 3.5, 4], 'a deleted word leaves the others on the voice, a corrected one keeps its time');
+assert.deepEqual(at('trình đợt này là hai'), [.5, 1, 3, 3.5, 4], 'also when it was the first');
+assert.deepEqual(at('công trình đợt này là hai', heard.filter(h => h.text !== 'đợt')).filter((_, i) => i !== 2), [0, .5, 3, 3.5, 4], 'an added word moves none of the others');
+const tone = Float32Array.from({ length: 5000 }, (_, i) => i < 1500 || i >= 3000 && i < 4500 ? Math.sin(i) : 0), gap = heard.filter((_, i) => i < 3 || i > 4);
+assert.ok(at('công trình đợt này là hai', gap, voiceOf(tone, 1000)).every((t, i) => Math.abs(t - heard[i].start) < .06), 'words that were not heard start after the pause');
+assert.ok(at('một hai ba bốn năm sáu bảy tám', []).every((t, i, l) => !i || t > l[i - 1]), 'nothing heard: still in order');
+const info = (text, a, b) => ({ type: 'word_info', text, start_offset: a, end_offset: b });
+assert.deepEqual(wordsOf({ text: 'Xin chào, mình là Lộc.', annotations: [info('Xin', undefined, '0.300s'), info('chào', '0.300s', '0.600s'), { type: 'other' }, info('mình là', '1s', '1.600s'), info('Lộc', '2s', '2.500s')] })
+  .map(w => [w.text, ...w.timestamp.map(t => +t.toFixed(2))]), [['Xin', 0, .3], ['chào,', .3, .6], ['mình', 1, 1.4], ['là', 1.4, 1.6], ['Lộc.', 2, 2.5]], 'Gemini words keep their time and punctuation');
+
+/* the timeline: a video of 10 s, one word per second */
+const spoken = 'không một hai ba bốn năm sáu bảy tám chín'.split(' ').map((text, i) => ({ text, start: i + .1, end: i + .9, b: i % 3 === 0, br: i % 3 === 0 }));
+const said = (e, ws = spoken) => T.onTimeline(ws, e).map(w => `${w.text}@${w.start.toFixed(1)}`).join(' ');
+const view = e => T.shots(e).map(s => `${s.gap ? 'black' : s.media || 'own'}:${s.start.toFixed(1)}-${s.end.toFixed(1)}/${s.from.toFixed(1)}`).join(' ');
+const pic = (d = 2) => ({ media: 'p', still: true, from: 0, to: d, vol: 0 });
+let e = T.fresh(10);
+assert.ok(T.untouched(e, 10));
+T.cut(e, 3); T.cut(e, 5);
+assert.equal(view(e), 'own:0.0-10.0/0.0', 'cuts alone do not show');
+assert.equal(T.cut(e, 5.1), null, 'too close to a cut');
+T.lay(e, 'over', 6, pic());
+assert.ok(T.remove(e, { lane: 'main', i: 1 }));
+assert.equal(view(e), 'own:0.0-3.0/0.0 own:3.0-4.0/5.0 p:4.0-6.0/0.0 own:6.0-8.0/8.0', 'the rest closes up and the picture stays on its words');
+assert.equal(said(e), 'không@0.1 một@1.1 hai@2.1 năm@3.1 sáu@4.1 bảy@5.1 tám@6.1 chín@7.1');
+const onCut = T.cuesOn(spoken, e, makeCues);
+assert.deepEqual(onCut.map(c => c.words.map(w => w.text).join(' ')), ['không một hai', 'năm', 'sáu bảy tám', 'chín'], 'a caption that lost its first word still starts anew');
+assert.ok(onCut.every(c => c.words.every(w => spoken.includes(w))) && T.cuesOn(spoken, e, storyCues).every(c => c.parts.flat().every(w => spoken.includes(w))), 'captions hold the words themselves');
+assert.deepEqual(T.reach(e, { lane: 'main', i: 0 }, 'right', 10).map(x => +x.toFixed(2)), [-2.8, 2], 'pulled open as far as the next piece');
+T.trim(e, { lane: 'main', i: 0 }, 'right', 1);
+assert.equal(said(e).split(' ').slice(3, 5).join(' '), 'ba@3.1 năm@4.1', 'a cut can be pulled open again');
+assert.equal(e.over[0].at, 5);
+T.trim(e, { lane: 'main', i: 1 }, 'left', 1);
+assert.equal(said(e).split(' ').slice(3, 5).join(' '), 'ba@3.1 sáu@4.1');
+assert.equal(e.over[0].at, 4);
+e = T.fresh(10);
+T.insert(e, 4, pic());
+assert.equal(view(e), 'own:0.0-4.0/0.0 p:4.0-6.0/0.0 own:6.0-10.0/4.0'.replace('10.0/4.0', '12.0/4.0'));
+assert.ok(said(e).includes('ba@3.1 bốn@6.1'), 'captions wait for the inserted picture');
+assert.deepEqual(T.cuesOn(spoken, e, makeCues).slice(1, 3).map(c => c.words[0].text), ['ba', 'bốn'], 'and do not hang over it');
+T.detach(e);
+T.remove(e, { lane: 'main', i: 2 });
+assert.equal(view(e), 'own:0.0-4.0/0.0 p:4.0-6.0/0.0 black:6.0-12.0/0.0', 'the voice goes on alone');
+assert.ok(said(e).endsWith('chín@11.1'));
+T.insert(e, 2, pic(1));
+assert.ok(said(e).includes('một@1.1 hai@3.1') && T.lanes(e).length === 13, 'an insert moves a voice of its own too');
+assert.deepEqual(T.sounds(e).map(s => [s.start, s.end, s.from, s.loud]), [[0, 2, 0, 1], [3, 5, 2, 1], [7, 13, 4, 1]]);
+e = T.fresh(10);
+T.lay(e, 'music', 0, { media: 'm', from: 0, to: 4, vol: .3 });
+assert.deepEqual(T.lay(e, 'music', 1, { media: 'm', from: 0, to: 30, vol: .3 }), { lane: 'music', i: 1 });
+assert.deepEqual([e.music[1].at, T.sounds(e).at(-1).end, T.lanes(e).length], [4, 10, 10], 'music takes the next free place and ends with the video');
+assert.deepEqual(T.space(e, [{ lane: 'music', i: 0 }]), [0, 0]);
+assert.equal(T.remove(e, { lane: 'main', i: 0 }), false, 'the last piece stays');
+e = T.fresh(10); T.cut(e, 4); T.remove(e, { lane: 'main', i: 0 });
+const lostWord = { start: 1, end: 1.5 }; T.hearable(lostWord, e);
+assert.equal(lostWord.start, 4, 'a word typed into a cut is heard next to it');
+assert.deepEqual(T.headsOn([.1, .2, .3, .4, .5, .6, .7, .8, .9, .9], e, 1), [.5, .6, .7, .8, .9, .9, 1]);
+const clip = (d, media = 'v') => ({ media, from: 0, to: d });
+e = T.fresh(10); T.cut(e, 4); T.cut(e, 7);
+T.swap(e, { lane: 'main', i: 1 }, clip(9), true);
+assert.equal(view(e), 'own:0.0-4.0/0.0 v:4.0-7.0/0.0 own:7.0-10.0/7.0', 'another picture for as long as the old one');
+assert.ok(said(e).includes('bốn@4.1') && T.sounds(e).length === 1, 'the voice goes on over it, the new clip is silent');
+T.swap(e, { lane: 'main', i: 0 }, clip(1, 'w'), true);
+assert.equal(view(e), 'w:0.0-1.0/0.0 own:1.0-4.0/1.0 v:4.0-7.0/0.0 own:7.0-10.0/7.0', 'a short one does not move the rest off the voice');
+e = T.fresh(10); T.cut(e, 4); T.cut(e, 7); T.lay(e, 'over', 8, pic(1));
+T.swap(e, { lane: 'main', i: 1 }, clip(2), false);
+assert.equal(view(e), 'own:0.0-4.0/0.0 v:4.0-6.0/0.0 own:6.0-7.0/7.0 p:7.0-8.0/0.0 own:8.0-9.0/9.0', 'without the voice the rest closes up');
+assert.ok(!said(e).includes('bốn') && T.sounds(e).some(s => s.media === 'v' && s.loud === 1));
+T.swap(e, { lane: 'over', i: 0 }, { ...pic(Infinity), media: 'q' });
+assert.deepEqual([e.over[0].at, e.over[0].to, e.over[0].media], [7, 1, 'q']);
+T.lay(e, 'music', 0, { media: 'm', from: 0, to: 4, vol: .3 });
+e.mute = true;
+assert.deepEqual(T.sounds(e).map(s => s.media), ['m'], 'muted clips leave the music');
+assert.ok(said(e).startsWith('không@0.1'), 'and the captions');
+T.detach(e);
+assert.deepEqual(T.sounds(e).map(s => s.media), [undefined, undefined, 'm'], 'and a voice of its own');
+assert.ok(!T.untouched({ ...T.fresh(10), mute: true }, 10));
+e = T.fresh(20); for (const at of [2, 5, 9]) T.lay(e, 'over', at, pic(1)); T.lay(e, 'music', 4, { media: 'm', from: 0, to: 2, vol: .3 });
+const pair = [{ lane: 'over', i: 0 }, { lane: 'over', i: 1 }];
+assert.deepEqual(T.space(e, pair), [-2, 3], 'neighbours that move along are no obstacle');
+assert.deepEqual(T.space(e, [...pair, { lane: 'music', i: 0 }]), [-2, 3]);
+T.move(e, pair, 3);
+assert.deepEqual(e.over.map(o => o.at), [5, 8, 9]);
+e = T.fresh(10); T.cut(e, 4); T.cut(e, 7); T.lay(e, 'over', 1, pic(1)); T.lay(e, 'over', 8, pic(1));
+assert.ok(T.clear(e, [{ lane: 'main', i: 0 }, { lane: 'over', i: 0 }, { lane: 'main', i: 1 }]));
+assert.equal(view(e), 'own:0.0-1.0/7.0 p:1.0-2.0/0.0 own:2.0-3.0/9.0', 'several at once');
+assert.equal(T.clear(e, [{ lane: 'main', i: 0 }]), false);
+const far = retime([{ text: 'xin', start: 0, end: 1, dx: .1, dy: -.2 }, { text: 'chào', start: 1, end: 2, dx: .1, dy: -.2 }], 'xin chào bạn');
+assert.ok(far.length === 3 && far.every(w => w.dx === .1 && w.dy === -.2), 'an edited caption stays where it was dragged');
+const by = (dx, dy) => dragged(100, 200, { words: [{ dx, dy }] }, 30, 70, 120, 140);
+assert.deepEqual([by(.1, -.1), by(9, 9), by(), by(-9, -9)], [{ x: 10, y: -20 }, { x: 30, y: 60 }, { x: 0, y: 0 }, { x: -30, y: -120 }], 'and inside the frame');
+e = T.fresh(10); T.lay(e, 'fx', 2, { media: 's', from: 0, to: .5, vol: 1 }); T.lay(e, 'fx', 6, { media: 's', from: 0, to: 1, vol: 1 });
+assert.ok(!T.untouched(e, 10) && T.sounds(e).filter(s => s.media === 's').length === 2);
+T.insert(e, 4, pic(3));
+assert.deepEqual(e.fx.map(p => p.at), [2, 9], 'an effect stays with its moment');
+T.remove(e, { lane: 'main', i: 1 });
+assert.deepEqual(e.fx.map(p => p.at), [2, 6]);
+e.mute = true; assert.ok(T.sounds(e).length === 2, 'muting the clips leaves the effects');
+// the magnet and moving the video itself
+const spots = e => T.lanes(e).main.filter(p => !p.gap).map(p => `${p.media || p.from}@${+p.at.toFixed(2)}`).join(' ');
+e = T.fresh(10); T.cut(e, 4); T.cut(e, 7); T.lay(e, 'over', 5, pic(1)); T.lay(e, 'fx', 8, { media: 's', from: 0, to: .5, vol: 1 });
+assert.deepEqual([T.slot(e, 0, 3, .5), T.slot(e, 0, 4.4, .5), T.slot(e, 0, 4.6, .5), T.slot(e, 0, 9, .5), T.slot(e, 2, 6.4, .5), T.slot(e, 2, 1, .5)], [0, 0, 1, 2, 1, 0]);
+assert.deepEqual(T.reorder(e, 1, 0), { lane: 'main', i: 0 });
+assert.equal(spots(e), '4@0 0@3 7@7');
+assert.deepEqual([e.over[0].at, e.fx[0].at], [1, 8], 'what lies over a piece goes along');
+const heardNow = T.onTimeline(words, e);
+assert.ok(heardNow.every((w, i) => !i || w.start >= heardNow[i - 1].start) && heardNow.length === words.length, 'words follow the new order');
+assert.ok(T.cuesOn(words, e, makeCues).every(c => c.words.every((w, i) => !i || words.indexOf(w) > words.indexOf(c.words[i - 1]))), 'and no caption joins two places');
+assert.deepEqual(T.reach(e, { lane: 'main', i: 0 }, 'right', 10), [-2.8, 0], 'the voice is not heard twice after moving');
+e = T.fresh(10); T.cut(e, 4); T.cut(e, 7); T.magnet(e, false); T.lay(e, 'fx', 8, { media: 's', from: 0, to: .5, vol: 1 });
+T.remove(e, { lane: 'main', i: 1 });
+assert.equal(spots(e), '0@0 7@7', 'without the magnet a gap stays');
+assert.ok(T.shots(e).some(s => s.gap && s.start === 4 && s.end === 7) && e.fx[0].at === 8);
+assert.deepEqual(T.space(e, [{ lane: 'main', i: 2 }]), [-3, 60]);
+assert.deepEqual(T.move(e, [{ lane: 'main', i: 2 }], -3), [{ lane: 'main', i: 1 }]);
+assert.ok(spots(e) === '0@0 7@4' && e.fx[0].at === 5 && e.main.length === 2);
+assert.deepEqual(T.move(e, [{ lane: 'main', i: 0 }], 0), [{ lane: 'main', i: 0 }]);
+assert.deepEqual(T.trim(e, { lane: 'main', i: 1 }, 'left', 1), { lane: 'main', i: 2 });
+assert.equal(spots(e), '0@0 8@5');
+assert.deepEqual(T.reach(e, { lane: 'main', i: 2 }, 'left', 10), [-1, 1.8]);
+T.insert(e, 4, pic(3));
+assert.equal(spots(e), '0@0 p@4 8@7', 'an empty stretch is filled before anything moves');
+T.move(e, [{ lane: 'main', i: 2 }], 2);
+T.magnet(e, true);
+assert.ok(spots(e) === '0@0 p@4 8@7' && !e.free && e.main.length === 3, 'the magnet closes the gaps');
+// a full track: new music takes over at the playhead instead of landing after the video
+{
+  const e = T.fresh(10), song = to => ({ media: 'm', from: 0, to, vol: .3 }), read = () => e.music.map(p => [p.at, p.to - p.from]);
+  T.lay(e, 'music', 0, song(10), 10); T.lay(e, 'music', 4, song(6), 10);
+  assert.deepEqual(read(), [[0, 4], [4, 6]]);
+  T.lay(e, 'music', 0, song(10), 10);
+  assert.deepEqual(read(), [[0, 4], [4, 6]].map(([at, n]) => [at, n]));
+  T.lay(e, 'music', 4, song(6), 10);
+  assert.deepEqual(read(), [[0, 4], [4, 6]]);
+}
+// pictures between the two rows
+{
+  const clip = (to, more) => ({ media: 'm1', from: 0, to, vol: 0, ...more }), read = e => [e.main.map(p => [p.gap ? 'gap' : p.media || 'own', p.from, p.to]), e.over.map(p => [p.at, p.media || 'own', p.to - p.from])];
+  let e = T.fresh(10); T.detach(e); e.main[0].to = 9; e.over = [clip(7, { at: 9.2 })]; // dropped behind the last picture: the voice above it is left whole
+  assert.deepEqual(T.climb(e, { lane: 'over', i: 0 }, 9.3), { lane: 'main', i: 1 });
+  assert.deepEqual(read(e), [[['own', 0, 9], ['m1', 0, 7]], []]); assert.deepEqual(e.voice, [{ at: 0, from: 0, to: 10 }]); assert.equal(e.main[1].at, undefined);
+  assert.deepEqual(T.climb(e, { lane: 'main', i: 1 }, 5), { lane: 'over', i: 0 }); // and up again
+  assert.deepEqual(read(e), [[['own', 0, 9]], [[5, 'm1', 7]]]);
+  const was = structuredClone(e); assert.equal(T.climb(e, { lane: 'main', i: 0 }, 0), null); assert.deepEqual(e, was); // the last piece stays
+  e = T.fresh(10); T.cut(e, 4); e.over = [clip(2, { at: 3 })]; T.climb(e, { lane: 'over', i: 0 }, 3.4); // at the nearest cut
+  assert.deepEqual(read(e)[0], [['own', 0, 4], ['m1', 0, 2], ['own', 4, 10]]);
+  e = T.fresh(10); T.cut(e, 4); T.cut(e, 6); T.climb(e, { lane: 'main', i: 1 }, 4); // the project's own video: nothing else moves, the voice goes on
+  assert.deepEqual(read(e), [[['own', 0, 4], ['gap', 0, 2], ['own', 6, 10]], [[4, 'own', 2]]]);
+  assert.deepEqual(T.shots(e).map(s => [s.start, s.end, s.from]), [[0, 10, 0]]); assert.equal(T.sounds(e).length, 1);
+  T.climb(e, { lane: 'over', i: 0 }, 4.1); assert.deepEqual(read(e), [[['own', 0, 4], ['own', 4, 6], ['own', 6, 10]], []]); // back into the hole
+  e = T.fresh(10); T.magnet(e, false); e.over = [clip(2, { at: 3 })]; T.climb(e, { lane: 'over', i: 0 }, 12); assert.deepEqual(read(e)[0], [['own', 0, 10], ['gap', 0, 2], ['m1', 0, 2]]); // magnet off: right there
+}
+// music that swells, dies away and blends
+{
+  const song = (at, from, to, more) => ({ at, from, to, media: 'a', vol: 1, ...more }), heard = e => T.sounds(e).filter(s => s.media).map(s => [s.media, s.start, s.end, s.from, s.rise || 0, s.fall || 0]);
+  let e = T.fresh(20); e.music = [song(0, 0, 30, { rise: 2, fall: 3 })];
+  assert.deepEqual(heard(e), [['a', 0, 20, 0, 2, 3]]); // it dies away at the end of the video, not of the song
+  T.cut(e, 8, { lane: 'music', i: 0 }); assert.deepEqual(heard(e), [['a', 0, 20, 0, 2, 3]]); assert.deepEqual(T.joints(e), [1]); assert.ok(T.seam(e, 1)); // a cut alone is not heard
+  T.blend(e, 1, 4, () => 100); e.music[1].rise = 3; assert.deepEqual(e.music.map(p => p.at), [0, 8]); assert.deepEqual(heard(e), [['a', 0, 20, 0, 2, 3]]); delete e.music[1].rise; delete e.music[1].blend; // nor is blending there
+  assert.equal(e.music[0].fall, undefined); assert.equal(e.music[1].rise, undefined);
+  e.music[1] = song(8, 0, 12, { media: 'b' }); assert.ok(!T.seam(e, 1)); assert.deepEqual(T.joints(e), [1]);
+  T.blend(e, 1, 4, () => 100); assert.deepEqual(heard(e), [['a', 0, 12, 0, 2, 4], ['b', 8, 20, 0, 4, 0]]); // the first has more to give
+  T.blend(e, 1, 0, () => 100); assert.deepEqual(heard(e), [['a', 0, 8, 0, 2, 0], ['b', 8, 20, 0, 0, 0]]);
+  T.blend(e, 1, 3, () => 8); assert.deepEqual(e.music.map(p => [p.at, p.to]), [[0, 5], [5, 12]]); assert.deepEqual(heard(e)[0], ['a', 0, 8, 0, 2, 3]); // it has not: the next comes earlier
+  e.music[1].at = 9; assert.deepEqual(heard(e), [['a', 0, 5, 0, 2, 0], ['b', 9, 20, 0, 0, 0]]); // apart, nothing blends
+}
+// stacked captions
+{
+  const { pile } = await import('../story.js'), { marksOf } = await import('../captions.js'), said = 'một cái tip mà có thể khiến cuộc sống'.split(' ').map((text, i) => ({ text, start: i, end: i + 1 }));
+  const rows = pile(said, 5).map(r => r.map(w => w.text).join(' '));
+  assert.equal(rows.join(' '), said.map(w => w.text).join(' '));
+  assert.ok(rows.length >= 3 && rows.length <= 5 && rows.at(-1) === 'cuộc sống', rows.join(' / '));
+  assert.deepEqual([pile([], 2), pile(said.slice(0, 1), 1).length], [[], 1]);
+  const { byHand } = await import('../story.js'), need = 'nhu cầu xây dựng sửa chữa'.split(' ').map((text, i) => ({ text, em: i > 3 })), read = () => byHand(need)?.map(r => r.map(p => p.map(w => w.text).join(' ')).join('|')).join(' / ');
+  assert.equal(read(), undefined);
+  need[2].nl = true;
+  assert.equal(read(), 'nhu cầu / xây dựng|sửa chữa');
+  need.forEach(w => { w.single = true; });
+  assert.equal(read(), 'nhu cầu xây dựng|sửa chữa');
+  assert.deepEqual([marksOf({ upright: true }).upright, marksOf({ single: true }).single], [true, true]);
+}
+// sounds of the captions
+{
+  const { ring, bellOf, aboutBell, hitOf, BELLS } = await import('../bells.js'), cue = (t, text, em) => { const words = text.split(' ').map((x, i) => ({ text: x, start: t + i * .3, end: t + i * .3 + .28, em: em.split(' ').includes(x) })); return { words, parts: [], at: words.map(w => w.start - .08), start: t, end: t + 2 }; };
+  const make = () => [cue(1, 'nhà này đẹp lắm', 'đẹp'), cue(3, 'giá chỉ 5 tỷ', '5 tỷ'), cue(5, 'không có gì', ''), cue(8, 'nhà của bạn', 'bạn'), cue(9.5, 'gọi ngay nhé', 'ngay')], on = { sfx: true }, any = id => aboutBell(id) || { media: id, hit: .3, long: 1, vol: .5 }, go = (cues, look = on) => ring(cues, look, any);
+  const turns = { sfx: true, sfxKey: 'turns' }, cues = make(), plan = go(cues, turns), kind = p => BELLS[p.media].for || p.media, on_ = p => p.at + BELLS[p.media].hit - p.from;
+  assert.deepEqual(plan.map(kind), ['lead', 'key', 'lead', 'count', 'lead', 'key', 'lead']); // too close to another: 'nhà' before 'bạn', and 'ngay' after it
+  for (const p of plan) assert.ok(Math.abs(on_(p) - Math.max(0, p.auto - .08)) < 1e-6, p.media); // every sound falls on its word, also when shortened
+  assert.ok(plan.every((p, i) => !i || p.at >= plan[i - 1].at + plan[i - 1].to - plan[i - 1].from - 1e-6)); // and they stand one after the other
+  { // sounds that fit what is said: by single words, or as an AI chose
+    const { settle, guess } = await import('../bells.js'), { score, SOUNDS } = await import('../prompt.js'), { KIT } = await import('../kit.js'), has = new Set(Object.values(KIT).flat().map(k => k[0]));
+    const alone = { sfx: true, sfxLead: 'none' }, heard = cues => go(cues, alone).map(p => [p.auto, p.media]);
+    assert.deepEqual(heard(make()), [[1.6, 'kit:shimmer-medium-sparkle'], [3.6, 'kit:money-register'], [9.5, 'kit:phone-vibrate-table']]);
+    const g = text => guess(text.split(' ').map(text => ({ text })))?.id;
+    assert.deepEqual([g('Đó là một sai lầm!'), g('mình không sai đâu'), g('đánh giá của khách'), g('kiếm tiền mỗi ngày')], ['notification-error-clear', undefined, undefined, 'money-register']);
+    const { picks } = await score(async () => '1 | đẹp lắm | shimmer-short-soft\n3 | gì | `whoosh-fast-soft`\n4 | lạc | no-such\n5 | không có chữ này | tone-ding-high\nxong', ''), read = make();
+    settle(read, picks); read.forEach(c => c.words.forEach(w => { w.read = true; }));
+    assert.deepEqual(read.map(c => c.words.findIndex(w => w.fit)), [2, -1, 2, -1, 1]); assert.deepEqual(heard(read).map(h => h[1]), ['kit:shimmer-short-soft', 'kit:whoosh-fast-soft', 'kit:tone-ding-high']);
+    const named = SOUNDS.split('THE SOUNDS')[1].split('ANSWER')[0].match(/[a-z0-9]+(-[a-z0-9]+)+/g); assert.ok(named.length > 80); for (const id of [...named, ...SOUNDS.split('EXAMPLE')[1].match(/[a-z0-9]+(-[a-z0-9]+)+/g)]) assert.ok(has.has(id), id);
+    for (const id of (await import('../bells.js')).TOPICS.map(t => t[0])) assert.ok(has.has(id), id);
+    const ai = await worker.fetch(new Request('https://a.dev/api/sound', { method: 'POST', body: '1. nhà đẹp', headers }), { AI: { run: async () => ({ response: '1 | đẹp | shimmer-short-soft' }) } }); assert.deepEqual(await ai.json(), { picks: [[1, 'đẹp', 'shimmer-short-soft']] });
+  }
+  assert.deepEqual(go(cues, { sfx: true, sfxLead: 'none', sfxKey: 'chime' }).map(p => p.media), ['chime', 'chime', 'chime']);
+  assert.deepEqual(go(cues, { sfx: false }), []);
+  const own = make(); own[2].words[1].sfx = own[2].words[2].sfx = 'pop'; own[0].words[2].sfx = 'none';
+  assert.deepEqual(go(own, { sfx: false }).map(p => [p.media, p.auto]), [['pop', own[2].words[1].start]]); // chosen by hand it sounds without the switch, once for words side by side
+  assert.ok(!go(own).some(p => p.auto === own[0].words[2].start));
+  assert.deepEqual(ring(own, { sfx: false }, () => null), []);
+  own[2].words[0].off = true; assert.deepEqual(go(own, { sfx: false }), []);
+  assert.ok(Math.abs(hitOf([0, 10, 60, 255, 200, 30], 20) - .175) < 1e-9 && hitOf([255, 30], 20) === 0);
+  const e = T.fresh(20), n = plan.length; assert.ok(T.chime(e, plan)); assert.ok(!T.chime(e, plan)); assert.equal(e.fx.length, n);
+  const gone = e.fx.shift().auto; assert.ok(!T.chime(e, plan) && e.fx.length === n - 1); // deleted by hand: stays away
+  e.fx.at(-1).at += 1; T.chime(e, plan); assert.ok(e.fx.at(-1).own && e.fx.at(-1).at === plan.at(-1).at + 1); // moved by hand: stays there
+  T.chime(e, plan.map(p => p.auto === gone ? { ...p, by: 'chime', media: 'chime' } : p)); assert.equal(e.fx.length, n); // another sound asked for there: comes
+  const other = T.fresh(20); T.chime(other, plan); T.chime(other, plan.map(p => ({ ...p, at: p.at + 2 }))); assert.deepEqual(other.fx.map(p => p.at), plan.map(p => p.at + 2)); // else it follows its word
+  T.lay(other, 'fx', 15, { media: 'm1', from: 0, to: 1, vol: 1 }); T.chime(other, []); assert.deepEqual(other.fx.map(p => p.media), ['m1']);
+  for (const id of Object.keys(BELLS)) { const { file, duration } = bellOf(id); assert.equal(file.size, 44 + Math.round(duration * 96000)); }
+  assert.equal(bellOf('m1'), undefined);
+  const { KIT } = await import('../kit.js'), { readFileSync } = await import('node:fs'), all = Object.values(KIT).flat(); assert.equal(new Set(all.map(k => k[0])).size, all.length);
+  for (const [id, , long, hit, vol] of all) { const f = readFileSync(new URL(`../public/sfx/${id}.wav`, import.meta.url)); assert.ok(f.toString('latin1', 36, 40) === 'data' && f.readUInt32LE(24) === 48000 && f.readUInt16LE(22) === 1 && Math.abs((f.length - 44) / 96000 - long) < .002 && hit < long + .2 && vol > 0 && vol <= 1, id); }
+}
+// transitions
+{
+  const { KINDS, crossing, css } = await import('../transitions.js'), e = T.fresh(10); T.cut(e, 4); T.cut(e, 4.4); // own video at 0-4, 4-4.4, 4.4-10
+  assert.equal(T.shots(e).length, 1); assert.deepEqual(T.cuts(e), [1, 2]);
+  T.cross(e, [1, 2], 'left', 1); const s = T.shots(e);
+  assert.equal(T.untouched(e, 10), false); assert.deepEqual(s.map(s => [s.start, s.end, s.enter?.half.toFixed(2)]), [[0, 4, undefined], [4, 4.4, '0.20'], [4.4, 10, '0.20']]); // never longer than the piece in between
+  assert.equal(T.lanes(e).length, 10); assert.equal(T.sounds(e).length, 1); // the voice does not notice
+  assert.equal(crossing(s, 0, 3.7), null); const c = crossing(s, 0, 3.9), d = crossing(s, 1, 4.1); assert.ok(!c.late && Math.abs(c.x - .25) < 1e-6 && d.late && Math.abs(d.x - .75) < 1e-6 && !crossing(s, 1, 4.3).late && crossing(s, 2, 9) === null);
+  T.cut(e, 7); assert.ok(!e.main[3].enter && e.main[2].enter); T.cut(e, 2); assert.deepEqual(e.main.map(p => !!p.enter), [false, false, true, true, false]); // the first half keeps it
+  T.swap(e, { lane: 'main', i: 2 }, { media: 'm1', still: true, from: 0, to: Infinity }, true); assert.ok(e.main[2].enter);
+  T.lay(e, 'over', 3, { media: 'm2', from: 0, to: 1.2, vol: 0 }); assert.ok(!T.shots(e).some(s => s.start === 4 && s.enter)); // covered by a picture: nothing to see
+  T.cross(e, T.cuts(e), '', 1); assert.ok(!e.main.some(p => p.enter));
+  const f = T.fresh(10); T.cut(f, 5); T.cross(f, [1], 'dissolve', 1); f.free = true; T.move(f, [{ lane: 'main', i: 1 }], 1); assert.ok(!T.cuts(f).length && !T.shots(f).some(s => s.enter)); // nothing before it
+  for (const [kind, { look }] of Object.entries(KINDS)) for (const [x, side] of [[0, 'a'], [1, 'b']]) { const l = css(look(x)[side]); assert.ok(+l.opacity === 1 && /^translate\(-?0%,-?0%\) rotate\(-?0deg\) scale\(1\)$/.test(l.transform), kind + x + l.transform); } // begins and ends as the plain picture
+}
+console.log('ok');

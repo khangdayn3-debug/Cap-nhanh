@@ -1,0 +1,23 @@
+{
+  "name": "cap-nhanh",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "node test/logic.test.mjs"
+  },
+  "dependencies": {
+    "@fontsource/arimo": "6.0.0",
+    "@fontsource/great-vibes": "6.0.0",
+    "@fontsource/hanken-grotesk": "6.0.0",
+    "@fontsource/pinyon-script": "6.0.0",
+    "@fontsource/playfair-display": "6.0.0",
+    "@mediapipe/tasks-vision": "1.5.0",
+    "mediabunny": "1.66.5"
+  },
+  "devDependencies": {
+    "vite": "7.3.8"
+  }
+}

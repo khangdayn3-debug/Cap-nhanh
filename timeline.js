@@ -1,0 +1,356 @@
+// The edit: which part of which file plays when. Plain data kept with the project. The words keep the times of the first
+// video for good; onTimeline() tells when they are heard after cutting, so a cut can always be undone or pulled back open.
+//   main:  [{ from, to, media?, still?, vol? }]  one after the other; without `media` it is the project's own video;
+//          { gap: true, from: 0, to } is an empty stretch
+//          enter: { kind, secs }  the transition from the piece before it, half of it on either side of the cut; takes no time, see transitions.js
+//   free:  the magnet is off: pieces of the main track stay where they are and can stand apart
+//   over:  [{ at, from, to, media, still?, vol }]  pictures that cover the main one
+//   voice: null while the sound follows the main track, else [{ at, from, to }] on its own
+//   music: [{ at, from, to, media, vol }]
+//          rise, fall: seconds in which it swells at its beginning and dies away at its end; blend: seconds in which the piece before goes on under it, fading out
+//   fx:    [{ at, from, to, media, vol }]  sound effects
+//          auto: laid by chime() for the word said at that second of the video; own: since then moved by hand
+//   rung:  { auto: [by, media, at, from, to] } of all that chime() has laid, so that what was deleted stays away
+//   mute:  the sound of every clip is off; music, effects and a voice on its own track are not
+const SHORT = 0.2, LONG = 60; // seconds: the shortest piece, the longest photo
+const len = p => p.to - p.from, end = p => p.at + len(p), near = 1e-3;
+
+export const fresh = duration => ({ main: [{ from: 0, to: duration }], over: [], voice: null, music: [], fx: [], loud: 1 });
+/** Nothing edited yet: the video plays and exports as it is. */
+export const untouched = (edit, duration) => edit.main.length === 1 && !edit.main[0].media && edit.main[0].from === 0 && edit.main[0].to === duration &&
+  !edit.over.length && !edit.voice && !edit.music.length && !edit.fx.length && edit.loud === 1 && !edit.mute;
+
+/** Every track with the place of its pieces, and how long the whole lasts. */
+export function lanes(edit) {
+  let at = 0;
+  const main = edit.main.map(p => { const q = { ...p, at }; at += len(p); return q; });
+  const voice = edit.voice || main.filter(p => !p.media && !p.gap);
+  return { main, over: edit.over, voice, music: edit.music, fx: edit.fx, shown: at, length: Math.max(at, ...edit.voice?.map(end) || []) }; // the voice may outlast the picture
+}
+const follows = (a, b) => a && a.media === b.media && !a.gap === !b.gap && Math.abs(a.start + (b.from - a.from) - b.start) < near && Math.abs(a.end - b.start) < near && !b.enter;
+/** Joins what plays on without a jump: a cut with nothing taken out is not seen or heard. */
+const joined = list => list.reduce((out, s) => { const o = out.at(-1); if (follows(o, s) && o.loud === s.loud && !o.fall && !s.rise) Object.assign(o, { end: s.end }, s.fall && { fall: s.fall }); else out.push(s); return out; }, []);
+
+/** What is on screen from beginning to end: [{ start, end, media, from, still, gap, enter: { kind, half } }]. */
+export function shots(edit) {
+  const { main, over, shown, length } = lanes(edit), out = [];
+  const put = (p, a, b, enter) => { if (b - a > near) out.push({ start: a, end: b, media: p.media, from: p.still ? 0 : p.from + a - p.at, still: p.still, gap: p.gap, ...(enter && { enter }) }); };
+  const base = [...main, { at: shown, from: 0, to: length - shown, gap: true }], under = (a, b) => base.forEach(p => put(p, Math.max(a, p.at), Math.min(b, end(p)), p.at >= a - near && !p.gap && out.length && !out.at(-1).gap && p.enter));
+  let t = 0;
+  for (const o of over) {
+    const a = Math.max(t, o.at), b = Math.min(length, end(o));
+    if (b <= a) continue;
+    under(t, a); put(o, a, b); t = b;
+  }
+  under(t, length);
+  const list = joined(out), long = s => s.end - s.start;
+  return list.map((s, i) => s.enter ? { ...s, enter: { kind: s.enter.kind, half: Math.min(s.enter.secs, long(s), long(list[i - 1])) / 2 } } : s); // a short piece leaves room for the transition at its other end
+}
+/** The pieces of the main track, by number, that another one stands right before: there a transition can be. */
+export const cuts = ({ main }) => main.flatMap((p, i) => i && !p.gap && !main[i - 1].gap ? [i] : []);
+/** Sets the transition into these pieces, or takes it away when there is no kind. */
+export function cross(edit, list, kind, secs) { for (const i of list) if (kind) edit.main[i].enter = { kind, secs }; else delete edit.main[i].enter; }
+/** The pieces of music, by number, that begin where another one ends: there the two can blend. */
+export const joints = ({ music }) => music.flatMap((p, i) => { const o = music[i - 1]; return o && Math.abs(end(o) - p.at) < 0.05 ? [i] : []; });
+/** Whether piece i of the music just goes on with the song before it, which was only cut there: blending them is not heard. */
+export const seam = ({ music }, i) => music[i - 1].media === music[i].media && Math.abs(music[i - 1].to - music[i].from) < near;
+/** Lets the piece of music before piece i go on under it for some seconds. What its file no longer has is taken by starting piece i earlier. `long(media)` is the length of a file. */
+export function blend(edit, i, secs, long) {
+  const o = edit.music[i - 1], p = edit.music[i], most = Math.min(secs, len(p)), more = Math.max(0, long(o.media) - o.to), lack = Math.min(Math.max(0, most - more), len(o) / 2);
+  if (!secs) { delete p.blend; return; }
+  o.to -= lack; p.at -= lack; p.to += Math.max(0, Math.min(lack, long(p.media) - p.to));
+  p.blend = Math.min(most, more + lack);
+}
+/** What is heard: [{ start, end, media, from, loud, rise?, fall? }]. */
+export function sounds(edit) {
+  const { main, over, voice, music, fx, length } = lanes(edit);
+  const of = (list, loud) => joined(list.filter(p => !p.still).map(p => ({ start: p.at, end: Math.min(length, end(p)), media: p.media, from: p.from, loud: loud ?? p.vol })));
+  const clips = edit.mute ? [] : [...of(main.filter(p => p.media)), ...of(over)];
+  const all = joints(edit), meet = all.filter(i => !seam(edit, i)), whole = i => all.includes(i) && !meet.includes(i) && music[i].blend, tune = joined(music.map((p, i) => {
+    const into = meet.includes(i) && Math.min(p.blend || 0, len(p)), on = meet.includes(i + 1) && Math.min(music[i + 1].blend || 0, len(music[i + 1]));
+    const stop = Math.min(length, end(p) + (on || 0)), rise = into || !whole(i) && p.rise, fall = on ? stop - end(p) : !whole(i + 1) && p.fall;
+    return { start: p.at, end: stop, media: p.media, from: p.from, loud: p.vol, ...(rise > 0 && { rise }), ...(fall > 0 && { fall }) };
+  }));
+  return [...(edit.mute && !edit.voice ? [] : of(voice, edit.loud)), ...clips, ...tune, ...of(fx)].filter(s => s.loud > 0 && s.end - s.start > near);
+}
+
+/* ---------- captions ---------- */
+/** Copies of the words that are still heard, in the order and at the time they are heard now; `of` is the word itself. */
+export function onTimeline(words, edit) {
+  const { voice } = lanes(edit), heard = new Map(voice.map(p => [p, []])), out = [];
+  let b = false, br = false, before = null;
+  for (const w of words) {
+    const middle = (w.start + w.end) / 2, p = voice.find(p => middle >= p.from && middle < p.to);
+    b ||= !!w.b; br ||= !!w.br; // a caption whose first word was cut out still starts anew
+    if (!p) continue;
+    heard.get(p).push({ ...w, b, br, of: w });
+    b = br = false;
+  }
+  const spoken = voice.filter(p => heard.get(p).length), order = [...spoken].sort((a, b) => a.from - b.from);
+  for (const p of spoken) {
+    const place = t => p.at + Math.max(p.from, Math.min(p.to, t)) - p.from, ws = heard.get(p);
+    if (before && (p.at - end(before) > 0.6 || order.indexOf(p) !== order.indexOf(before) + 1)) ws[0].b = ws[0].br = true; // no caption hangs over what was put in between, or joins words from two places
+    before = p;
+    for (const w of ws) {
+      const start = Math.max(out.at(-1)?.start ?? 0, place(w.start));
+      out.push({ ...w, start, end: Math.max(start + 0.01, place(w.end)) });
+    }
+  }
+  return out;
+}
+/** Captions made by `make`, holding the words themselves; `starts` has the moments they are said. */
+export function cuesOn(words, edit, make) {
+  const placed = onTimeline(words, edit), own = ws => ws.map(w => w.of);
+  if (!placed.length) return [];
+  placed[0].b = placed[0].br = true;
+  return make(placed).map(c => ({ ...c, starts: c.words.map(w => w.start), words: own(c.words), ...(c.parts && { parts: c.parts.map(own) }) }));
+}
+/** Moves a word that would fall into a part cut out of the video to the nearest moment that is left. */
+export function hearable(w, edit) {
+  const { voice } = lanes(edit), middle = (w.start + w.end) / 2, off = p => Math.max(p.from - middle, middle - p.to, 0);
+  if (!voice.length || voice.some(p => middle >= p.from && middle < p.to)) return;
+  const p = voice.reduce((a, b) => off(b) < off(a) ? b : a), late = middle >= p.to;
+  w.start = late ? p.to - 0.1 : p.from; w.end = w.start + 0.1;
+}
+/** Heads found every `step` seconds of the video, for the same steps of the timeline; 1 (nobody) on other pictures. */
+export function headsOn(heads, edit, step) {
+  const list = shots(edit);
+  return Array.from({ length: Math.ceil(lanes(edit).length / step) + 1 }, (_, i) => {
+    const t = i * step, s = list.find(s => t >= s.start && t < s.end);
+    return !s || s.media || s.gap ? 1 : heads[Math.round((s.from + t - s.start) / step)] ?? 1;
+  });
+}
+
+/* ---------- changes ---------- */
+// `sel` is a piece: { lane: 'main' | 'over' | 'voice' | 'music' | 'fx', i }. Pictures laid over the video and effects stay with the words they
+// go with: they move when the voice does. Music stays where it is.
+const sort = list => list.sort((a, b) => a.at - b.at);
+function closeUp(edit, a, b) {
+  if (edit.voice) return;
+  for (const lane of [edit.over, edit.fx]) {
+    let free = 0;
+    for (const o of sort(lane)) {
+      o.at = Math.max(free, o.at >= b ? o.at - (b - a) : Math.min(o.at, a));
+      free = end(o);
+    }
+  }
+}
+function makeRoom(edit, a, d) { if (!edit.voice) for (const o of [...edit.over, ...edit.fx]) if (o.at >= a - near) o.at += d; }
+const halves = ({ rise, fall, blend, enter, ...p }, t) => [{ ...p, ...(enter && { enter }), ...(rise && { rise }), ...(blend && { blend }), to: p.from + t }, { ...p, ...(fall && { fall }), ...(p.at !== undefined && { at: p.at + t }), from: p.from + t }];
+
+/** The pieces of the main track with their places: [{ p, at }]. */
+const stand = edit => lanes(edit).main.map(({ at }, i) => ({ p: edit.main[i], at })).filter(s => !s.p.gap);
+/** Sets the main track from such a list, with gaps where nothing is. */
+function spread(edit, list) {
+  let t = 0;
+  edit.main = list.sort((a, b) => a.at - b.at).flatMap(({ p, at }) => {
+    const hole = at - t > near ? [{ gap: true, from: 0, to: at - t }] : [];
+    t = Math.max(t, at) + len(p);
+    return [...hole, p];
+  });
+}
+/** Runs a change that moves pieces of the main track; pictures laid over them and effects go along, except those in `not`. */
+function along(edit, fn, not = []) {
+  const { main } = lanes(edit), held = edit.voice ? [] : [...edit.over, ...edit.fx].filter(o => !not.includes(o)).flatMap(o => {
+    const i = main.findIndex(p => !p.gap && o.at >= p.at - near && o.at < end(p) - near);
+    return i < 0 ? [] : [{ o, p: edit.main[i], off: o.at - main[i].at }];
+  });
+  fn();
+  const now = lanes(edit).main;
+  for (const { o, p, off } of held) o.at = now[edit.main.indexOf(p)].at + off;
+  for (const lane of [edit.over, edit.fx]) { let free = 0; for (const o of sort(lane)) { o.at = Math.max(free, o.at); free = end(o); } }
+}
+/** Turns the magnet on, which closes all gaps, or off. */
+export function magnet(edit, on) {
+  if (!on) { edit.free = true; return; }
+  delete edit.free;
+  along(edit, () => { edit.main = edit.main.filter(p => !p.gap); });
+}
+/** Where piece i of the main track goes when the finger lets go at t, `ease` seconds into a neighbour being enough to pass it. */
+export function slot(edit, i, t, ease) {
+  let to = i;
+  lanes(edit).main.forEach((p, k) => {
+    const into = Math.min(len(p) / 2, ease);
+    if (k > i && t > p.at + into) to = k;
+    if (k < to && k < i && t < end(p) - into) to = k;
+  });
+  return to;
+}
+export function reorder(edit, i, to) {
+  along(edit, () => edit.main.splice(to, 0, ...edit.main.splice(i, 1)));
+  return { lane: 'main', i: to };
+}
+
+/** Cuts the piece under t in two: on the track of `sel`, or the main one. Returns the second half, or null when there is nothing to cut. */
+export function cut(edit, t, sel) {
+  for (const lane of new Set([sel?.lane, 'main'])) {
+    const i = lanes(edit)[lane]?.findIndex(p => !p.gap && t - p.at >= SHORT && end(p) - t >= SHORT) ?? -1;
+    if (i < 0 || !edit[lane]) continue;
+    edit[lane].splice(i, 1, ...halves(edit[lane][i], t - lanes(edit)[lane][i].at));
+    return { lane, i: i + 1 };
+  }
+  return null;
+}
+/** False for the last piece of the main track: something has to stay. */
+export function remove(edit, { lane, i }) {
+  const p = lanes(edit)[lane][i];
+  if (lane === 'main') {
+    const list = stand(edit);
+    if (list.length < 2) return false;
+    if (edit.free) { spread(edit, list.filter(s => s.p !== edit.main[i])); return true; }
+  }
+  edit[lane].splice(i, 1);
+  if (lane === 'main') closeUp(edit, p.at, end(p));
+  return true;
+}
+/** Takes several pieces out; false when one had to stay. The main track goes last, as it moves the pictures laid over it. */
+export const clear = (edit, sels) => [...sels].sort((a, b) => (a.lane === 'main') - (b.lane === 'main') || b.i - a.i).map(s => remove(edit, s)).every(Boolean);
+/** How far, in seconds, the left or right end of a piece can be pulled: [least, most]. `duration` is that of its file. */
+export function reach(edit, { lane, i }, side, duration) {
+  const list = lanes(edit)[lane].filter(q => !q.gap), p = lanes(edit)[lane][i], k = list.findIndex(q => q.at === p.at), loose = lane !== 'main' || edit.free, left = side === 'left';
+  const file = left ? p.from : duration - p.to; // what the file still has on that side
+  let room = p.still ? LONG - len(p) : file;
+  if (!p.media) { // the voice is never heard twice, or its words would be there twice
+    for (const q of list) if (!q.media && q.at !== p.at) { if (left && q.to <= p.from + near) room = Math.min(room, p.from - q.to); if (!left && q.from >= p.to - near) room = Math.min(room, q.from - p.to); }
+  }
+  if (loose) room = Math.min(room, left ? p.at - (k ? end(list[k - 1]) : 0) : (list[k + 1]?.at ?? Infinity) - end(p));
+  room = Math.max(0, room);
+  return left ? [-room, Math.max(0, len(p) - SHORT)] : [-Math.max(0, len(p) - SHORT), room];
+}
+/** Pulls an end of a piece by d seconds, within reach(). Returns the piece, which may have another number now. */
+export function trim(edit, { lane, i }, side, d) {
+  const p = edit[lane][i], { at } = lanes(edit)[lane][i], was = at + len(p), left = side === 'left', list = lane === 'main' && edit.free && stand(edit);
+  if (left && !p.still) p.from += d; else p.to += left ? -d : d;
+  if (list) {
+    if (left) list.find(s => s.p === p).at += d;
+    spread(edit, list);
+    return { lane, i: edit.main.indexOf(p) };
+  }
+  if (lane !== 'main') { if (left) p.at += d; return { lane, i }; }
+  const more = left ? -d : d;
+  if (more < 0) closeUp(edit, left ? at : was + more, left ? at - more : was); else makeRoom(edit, left ? at : was, more);
+  return { lane, i };
+}
+/** How far pieces can be moved together without touching the others: of the loose tracks, and of the main one when the magnet is off. */
+export function space(edit, sels) {
+  const all = lanes(edit), along = (lane, i) => sels.some(s => s.lane === lane && s.i === i);
+  return sels.reduce(([least, most], { lane, i }) => {
+    const list = all[lane], p = list[i], a = list.findLastIndex((q, k) => k < i && !q.gap), b = list.findIndex((q, k) => k > i && !q.gap);
+    const left = along(lane, a) ? -Infinity : (a < 0 ? 0 : end(list[a])) - p.at;
+    const right = along(lane, b) ? Infinity : b > 0 ? list[b].at - end(p) : lane === 'main' ? LONG : Math.max(0, all.length - SHORT - p.at);
+    return [Math.max(least, left), Math.min(most, right)];
+  }, [-Infinity, Infinity]);
+}
+/** Returns the pieces, which may have other numbers now. */
+export function move(edit, sels, d) {
+  const moved = sels.map(({ lane, i }) => ({ lane, p: edit[lane][i] })), own = moved.filter(s => s.lane === 'main').map(s => s.p);
+  if (own.length) along(edit, () => spread(edit, stand(edit).map(({ p, at }) => ({ p, at: own.includes(p) ? at + d : at }))), moved.map(s => s.p));
+  for (const { lane, p } of moved) if (lane !== 'main') p.at += d;
+  return moved.map(({ lane, p }) => ({ lane, i: edit[lane].indexOf(p) }));
+}
+
+/** Puts a piece into the main track at t, or at the cut close by; everything after it, voice included, comes later. */
+export function insert(edit, t, piece) {
+  const { main, shown } = lanes(edit), edges = [...main.map(p => p.at), shown], close = edges.findIndex(e => Math.abs(e - t) < SHORT);
+  let i = close;
+  if (i < 0 && t > shown) i = edges.length - 1;
+  if (i < 0) { i = main.findIndex(p => t < end(p)); edit.main.splice(i, 1, ...halves(edit.main[i], t - main[i].at)); i++; }
+  if (i === edit.main.length) { edit.main.push(piece); return { lane: 'main', i }; } // at the end nothing comes later, and a voice that outlasts the picture goes on
+  const a = lanes(edit).main[i]?.at ?? shown, hole = edit.main[i]?.gap ? Math.min(len(edit.main[i]), len(piece)) : 0, d = len(piece) - hole; // an empty stretch is filled first
+  if (hole) { edit.main[i].to -= hole; if (len(edit.main[i]) < near) edit.main.splice(i, 1); }
+  edit.main.splice(i, 0, piece);
+  if (d < near) return { lane: 'main', i };
+  for (const lane of ['over', 'voice']) {
+    if (!edit[lane]) continue;
+    edit[lane] = edit[lane].flatMap(p => p.at < a - near && end(p) > a + near ? halves(p, a - p.at) : [p]);
+    for (const p of edit[lane]) if (p.at >= a - near) p.at += d;
+  }
+  for (const p of edit.fx) if (p.at >= a - near) p.at += d; // one that is sounding goes on
+  return { lane: 'main', i };
+}
+/** Lays a piece on a loose track at t, or in the next free place, shortened to fit there. */
+export function lay(edit, lane, t, piece, length = Infinity) {
+  const spot = free(edit[lane], t);
+  if (spot.at < length - 0.2) return put(edit, lane, spot, piece);
+  edit[lane] = edit[lane].filter(o => { // all taken up to the end of the video: what is heard at t makes way there
+    if (end(o) <= t || o.at >= t + 0.5) return true;
+    o.to = o.from + t - o.at;
+    return t - o.at >= 0.2;
+  });
+  return put(edit, lane, free(edit[lane], t), piece);
+}
+/**
+ * Brings the sounds laid for the captions in line with `plan`, pieces from ring(): new ones come, those whose word is gone leave, the
+ * others follow their word. What was deleted or changed by hand stays so, until another sound is asked for there (`by`). Next to a sound
+ * the user laid only what they asked for is added. Returns whether anything changed.
+ */
+export function chime(edit, plan) {
+  const had = edit.rung || {}, sign = p => [p.by, p.media, p.at, p.from, p.to], same = (a, b) => a.every((x, i) => x === b[i] || Math.abs(x - b[i]) < 2 * near), before = JSON.stringify([edit.fx, had]);
+  const loud = media => edit.fx.find(p => p.auto !== undefined && p.media === media)?.vol, now = Object.fromEntries(plan.map(p => [p.auto, sign(p)])), kept = edit.fx.filter(p => p.auto === undefined), hand = [...kept];
+  for (const p of plan) {
+    const old = had[p.auto], own = old?.[0] === p.by ? edit.fx.filter(o => o.auto === p.auto) : null;
+    if (!own) { if (!/^(auto$|~)/.test(p.by) || !hand.some(o => o.at < end(p) && end(o) > p.at)) kept.push({ ...p, vol: loud(p.media) ?? p.vol }); }
+    else for (const o of own) kept.push(o.own || !same(sign(o), old) && !same(sign(o), sign(p)) && same(old, sign(p)) ? { ...o, own: true } : { ...p, vol: o.media === p.media ? o.vol : loud(p.media) ?? p.vol });
+  }
+  if (JSON.stringify([sort(kept), now]) === before) return false;
+  edit.fx = kept; edit.rung = now;
+  return true;
+}
+/** The first free moment from t on, and where the piece after it starts. */
+function free(row, t) {
+  let at = t, limit = Infinity;
+  for (const o of sort(row)) {
+    if (end(o) <= at + near) continue;
+    if (o.at - at >= 0.5) { limit = o.at; break; }
+    at = end(o);
+  }
+  return { at, limit };
+}
+function put(edit, lane, { at, limit }, piece) {
+  const p = { ...piece, at, to: Math.min(piece.to, piece.from + limit - at) };
+  sort(edit[lane]).push(p);
+  sort(edit[lane]);
+  return { lane, i: edit[lane].indexOf(p) };
+}
+/**
+ * Puts another picture in place of a piece, for as long as the piece lasted or the new file does (`piece.to`, Infinity for a photo).
+ * `keep`: what is said in the project's own video goes on over the new picture; else its sound and captions go with it.
+ */
+export function swap(edit, { lane, i }, piece, keep) {
+  const p = lanes(edit)[lane][i], own = !p.media;
+  if (own && keep) detach(edit);
+  const spoken = own && edit.voice, long = Math.min(len(p), len(piece)), short = len(p) - long;
+  const rest = spoken && lane === 'main' && short > near ? [{ from: p.from + long, to: p.to }] : []; // the old picture fills up what is missing, so what follows stays on the voice
+  const vol = p.media && !p.still ? p.vol : lane === 'over' || spoken ? 0 : 1;
+  edit[lane].splice(i, 1, { ...piece, to: piece.from + long, vol, ...(lane !== 'main' && { at: p.at }), ...(p.enter && { enter: p.enter }) }, ...rest);
+  if (lane === 'main' && !rest.length && short > near) if (edit.free) edit.main.splice(i + 1, 0, ...(edit.main[i + 1] ? [{ gap: true, from: 0, to: short }] : [])); else closeUp(edit, p.at + long, end(p));
+}
+/** Where a piece `long` seconds long lands on the main track when it is dropped at t: at the nearest cut, or right there when the magnet is off and nothing is in its way. */
+export function landing(edit, t, long) {
+  const { main, shown } = lanes(edit), edges = [...main.filter((p, k) => !main[k - 1]?.gap).map(p => p.at), shown], edge = edges.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a);
+  const open = !!edit.free && Math.abs(edge - t) >= SHORT && !main.some(p => !p.gap && p.at < t + long - near && end(p) > t + near);
+  return { at: open ? t : edge, open };
+}
+/**
+ * Moves a picture between the main track and the one above it, to start at t. Returns the piece; null, with nothing changed, when the
+ * main track would be left empty or the picture would come after the end of the video. The project's own video leaves its voice and an empty stretch behind,
+ * so what follows stays on the voice.
+ */
+export function climb(edit, { lane, i }, t) {
+  const next = structuredClone(edit), { at: was, ...p } = next[lane][i];
+  let to;
+  if (lane === 'over') {
+    const { at, open } = landing(next, t, len(p));
+    next.over.splice(i, 1);
+    if (open) { spread(next, [...stand(next), { p, at }]); to = { lane: 'main', i: next.main.indexOf(p) }; } else to = insert(next, at, p);
+  } else {
+    if (!p.media) { detach(next); next.free = true; }
+    if (!remove(next, { lane, i })) return null;
+    to = lay(next, 'over', Math.max(0, t), { ...p, vol: p.media ? p.vol ?? 1 : 0 });
+    if (next.over[to.i].at > lanes(next).length - SHORT) return null;
+  }
+  Object.assign(edit, next);
+  return to;
+}
+/** Gives the voice a track of its own: from now on it stays as it is, whatever happens to the picture. */
+export function detach(edit) { edit.voice ??= lanes(edit).voice.map(({ at, from, to }) => ({ at, from, to })); }

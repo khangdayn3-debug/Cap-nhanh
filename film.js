@@ -1,0 +1,106 @@
+// The iPhone app plays and writes the edit itself, with its video chips. This side hands it the plan and keeps the clock for the captions.
+import { call, on as hear, held, pathOf } from './lib/core.js';
+import { bake } from './captions.js';
+
+/** The edit with the places of its files. */
+async function planOf({ shots, sounds, length }, fileOf) {
+  const place = async s => ({ ...s, path: s.gap ? undefined : await pathOf(fileOf(s.media)) });
+  return { length, main: await pathOf(fileOf()), shots: await Promise.all(shots.map(place)), sounds: await Promise.all(sounds.map(place)) };
+}
+
+/** Same as makePlayer() in player.js. The picture lies under the page; `video`, the element of the browser, stays empty. */
+export function makeFilm(video, fileOf, on) {
+  const stage = video.closest('#stage');
+  let edit = null, look = null, known = '', turn = 0, waiting = 0, now = 0, going = false, clock = 0; // clock: when `now` was told, 0 until the film runs
+  video.hidden = true;
+  const time = () => edit && going && clock ? Math.min(edit.length, now + (performance.now() - clock) / 1000) : now;
+
+  let spot = '';
+  function place() {
+    const r = stage.getBoundingClientRect(), about = { x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height }, next = JSON.stringify(about);
+    if (next !== spot) { spot = next; call('place', about).catch(() => {}); }
+  }
+  new ResizeObserver(place).observe(stage);
+  new ResizeObserver(place).observe(document.body);
+
+  async function send() {
+    waiting = 0;
+    if (!edit || !look) return;
+    const mine = ++turn;
+    now = time(); clock = 0;
+    try {
+      const plan = { ...await planOf(edit, fileOf), ...look };
+      if (mine !== turn || !await call('load', { plan, t: now, play: going }) || mine !== turn) return;
+      place(); on.ready(); on.draw();
+    } catch (e) { if (mine === turn) { if (going) { going = false; on.pause(); } on.error(undefined); } }
+  }
+  const soon = () => { waiting ||= setTimeout(send); };
+  function loop() { if (!going) return; on.draw(); requestAnimationFrame(loop); }
+  hear('tick', t => { if (going && !waiting && (!clock || Math.abs(time() - t) > 0.03)) { now = t; clock = performance.now(); } });
+  hear('stopped', t => { if (!going) return; going = false; now = Math.min(t, edit.length); clock = 0; on.pause(); });
+
+  return {
+    get time() { return time(); },
+    get paused() { return !going; },
+    get length() { return edit?.length || 0; },
+    picture: null, // never comes into the page: see grab()
+    play() {
+      if (going || !edit) return;
+      if (now >= edit.length - 0.05) now = 0;
+      going = true; clock = 0;
+      on.play();
+      if (!waiting) call('play', { t: now }).catch(() => {});
+      loop();
+    },
+    pause() {
+      if (!going) return;
+      now = time(); going = false; clock = 0;
+      const at = now;
+      call('pause').then(({ t }) => { if (!going && now === at) { now = Math.min(t, edit?.length ?? t); on.draw(); } }).catch(() => {});
+      on.pause();
+    },
+    seek(t) {
+      this.pause();
+      now = Math.max(0, Math.min(this.length, t));
+      call('seek', { t: now }).catch(() => {});
+      on.draw();
+    },
+    load(next) { edit = next; now = Math.min(time(), edit.length); clock = 0; soon(); },
+    /** The size of the frame, the moves of the camera and the captions that stand behind the speaker. */
+    dress(next) { const text = JSON.stringify(next); if (text !== known) { known = text; look = next; soon(); } },
+    reset() { this.pause(); turn++; edit = null; now = 0; call('clear').catch(() => {}); },
+    /** The frame on show as a small picture, without captions. */
+    async grab() {
+      const url = await call('grab', { w: 264 }).catch(() => null);
+      if (!url) return null;
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    }
+  };
+}
+
+/** The captions as pictures, some at a time, so that the page stays alive. */
+export async function bakeAll(cues, size, look, each, signal) {
+  for (const [i, cue] of cues.entries()) {
+    signal?.throwIfAborted();
+    await each(bake(cue, size.width, size.height, look), i);
+    await new Promise(r => setTimeout(r));
+  }
+}
+/** Writes the finished video. Resolves to its file, or null when `signal` stopped it. */
+export async function shoot({ edit, fileOf, size, moves, cues, look, name, onProgress, signal }) {
+  const stop = () => { call('stop').catch(() => {}); };
+  try {
+    const plan = { ...await planOf(edit, fileOf), ...size, moves };
+    await call('begin');
+    await bakeAll(cues, size, look, (screen, i) => { onProgress(0.15 * (i + 1) / cues.length); return call('screen', { screen }); }, signal);
+    signal.addEventListener('abort', stop);
+    hear('exporting', p => onProgress(0.15 + 0.85 * p));
+    return held(await call('export', { plan, name }));
+  } catch (e) { if (signal.aborted) return null; throw e; } finally { signal.removeEventListener('abort', stop); }
+}
+export const pick = async kind => held(await call('pick', { kind }));
+export const keep = file => call('save', { path: file.path });
+export const share = file => call('share', { path: file.path });

@@ -1,83 +1,56 @@
-// The iPhone app: a full-screen window on the Cap Nhanh page. What the page can do is the page's own work, so a new version of it needs no
-// new app; this only gives it what Safari would: its dialogs, links, and a way back when there is no network or the memory ran out.
+// Cap Nhanh for the iPhone. The buttons, lists and captions are a page that lies in the app itself; everything that touches video or sound
+// is done by the phone: see Core.swift for what the page can ask, Film.swift and Look.swift for how a video is put together.
 import AVFoundation
 import UIKit
 import WebKit
 
-let home = URL(string: "https://cap-nhanh.khangdayn3.workers.dev/")!
-
 final class Page: UIViewController, WKNavigationDelegate, WKUIDelegate {
-    private var web: WKWebView!
-    private let offline = UIStackView(), reason = UILabel()
+    private(set) var web: WKWebView!
+    private var core: Core!
 
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let dark = UIColor(red: 14 / 255, green: 15 / 255, blue: 19 / 255, alpha: 1), setup = WKWebViewConfiguration()
+        let setup = WKWebViewConfiguration()
+        core = Core(self)
+        setup.setURLSchemeHandler(Post(), forURLScheme: Post.scheme)
+        setup.userContentController.addScriptMessageHandler(core, contentWorld: .page, name: "core")
+        #if PROBE
+        setup.userContentController.addUserScript(WKUserScript(source: try! String(contentsOf: Bundle.main.url(forResource: "probe", withExtension: "js")!, encoding: .utf8), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        #endif
         setup.allowsInlineMediaPlayback = true
+        setup.mediaTypesRequiringUserActionForPlayback = []
         setup.applicationNameForUserAgent = "Version/\(UIDevice.current.systemVersion) Mobile/15E148 Safari/604.1" // libraries of the page look for Safari to work around its bugs
         web = WKWebView(frame: view.bounds, configuration: setup)
         web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         web.navigationDelegate = self
         web.uiDelegate = self
         web.isOpaque = false
-        web.backgroundColor = dark
-        view.backgroundColor = dark
+        web.backgroundColor = UIColor(red: 14 / 255, green: 15 / 255, blue: 19 / 255, alpha: 1)
+        web.scrollView.backgroundColor = web.backgroundColor
+        view.backgroundColor = web.backgroundColor
         web.scrollView.contentInsetAdjustmentBehavior = .never // the page keeps clear of the notch itself
         view.addSubview(web)
-
-        let again = UIButton(configuration: .filled(), primaryAction: UIAction(title: "Thử lại") { [weak self] _ in self?.open() })
-        reason.textColor = .white
-        reason.numberOfLines = 0
-        reason.textAlignment = .center
-        offline.axis = .vertical
-        offline.spacing = 16
-        offline.isHidden = true
-        offline.translatesAutoresizingMaskIntoConstraints = false
-        offline.addArrangedSubview(reason)
-        offline.addArrangedSubview(again)
-        view.addSubview(offline)
-        NSLayoutConstraint.activate([offline.centerXAnchor.constraint(equalTo: view.centerXAnchor), offline.centerYAnchor.constraint(equalTo: view.centerYAnchor), offline.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48)])
-        open()
-    }
-
-    private func open() {
-        offline.isHidden = true
-        web.isHidden = false
-        web.load(URLRequest(url: home))
-    }
-
-    // MARK: navigation
-
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        if (error as NSError).code == NSURLErrorCancelled { return }
-        reason.text = "Không mở được app. Hãy kiểm tra mạng.\n\n\(error.localizedDescription)"
-        web.isHidden = true
-        offline.isHidden = false
-        #if PROBE
-        note("failed: \(error)")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self.open() }
-        #endif
+        web.scrollView.insertSubview(core.stage, at: 0) // below the page and moving along with it
+        web.load(URLRequest(url: URL(string: Post.scheme + "://localhost/")!))
     }
 
     /// iOS ends the page when it takes too much memory. Its projects are stored, so it can start anew.
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        #if PROBE
+        note("the page was ended")
+        #endif
+        core.stage.clear()
+        core.stage.frame = .zero
+        webView.reload()
+    }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url, action.targetFrame?.isMainFrame != false, url.scheme?.hasPrefix("http") == true, url.host != home.host else { return decisionHandler(.allow) }
+        guard let url = action.request.url, url.scheme?.hasPrefix("http") == true else { return decisionHandler(.allow) }
         UIApplication.shared.open(url)
         decisionHandler(.cancel)
     }
-
-    #if PROBE
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        note("loaded")
-        Task {
-            do { note("PROBE \(try await webView.callAsyncJavaScript(probe, contentWorld: .page) ?? "nothing")") } catch { note("PROBE failed \(error)") }
-        }
-    }
-    #endif
 
     // MARK: dialogs of the page
 
@@ -103,9 +76,18 @@ final class Page: UIViewController, WKNavigationDelegate, WKUIDelegate {
     }
 }
 
+#if PROBE
+/// Only in the build that GitHub tries out: a line for the log.
+func note(_ line: String) {
+    let file = URL.documentsDirectory.appending(path: "probe.log"), before = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    try? (before + line + "\n").write(to: file, atomically: true, encoding: .utf8)
+}
+#endif
+
 final class App: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         try? AVAudioSession.sharedInstance().setCategory(.playback) // heard also when the silent switch is on
+        Shelf.open()
         return true
     }
 

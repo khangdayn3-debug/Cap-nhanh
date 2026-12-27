@@ -1,0 +1,8 @@
+{
+  "name": "cap-nhanh",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./dist" },
+  "ai": { "binding": "AI" },
+  "observability": { "enabled": true }
+}
