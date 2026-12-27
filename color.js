@@ -1,0 +1,114 @@
+// Colour adjustments, like those of CapCut. Everything that changes a pixel by its colour alone is put into one table of
+// colours (a 3D LUT), so the phone applies all of it in one step; what looks at neighbours or at the place is told apart.
+export const CUBE = 25; // points per side of the table
+
+// [key, name, least, most]; 'hsl' and 'curve' open their own dials
+export const CONTROLS = [
+  ['bright', 'Độ sáng', -100, 100], ['contrast', 'Tương phản', -100, 100], ['satur', 'Độ bão hoà', -100, 100], ['glare', 'Độ chói', -100, 100],
+  ['sharpen', 'Làm sắc nét', 0, 100], ['clarity', 'Độ rõ nét', 0, 100], ['hsl', 'HSL'], ['curve', 'Đồ thị'], ['highlight', 'Điểm nhấn', -100, 100],
+  ['shadow', 'Vùng tối', -100, 100], ['white', 'Vùng sáng nhất', -100, 100], ['black', 'Vùng tối nhất', -100, 100], ['temp', 'Nhiệt độ màu', -100, 100],
+  ['tint', 'Tông màu', -100, 100], ['fade', 'Làm mờ', 0, 100], ['vignette', 'Viền mờ dần', 0, 100], ['grain', 'Hạt', 0, 100]
+];
+const PLACED = ['sharpen', 'clarity', 'vignette', 'grain']; // not in the table
+export const HUES = [['#ff4438', 0], ['#ff9f1a', 30], ['#ffe234', 60], ['#3ed657', 120], ['#2fd9d0', 180], ['#3b82f6', 225], ['#9b5cf6', 270], ['#f254c8', 315]];
+export const STRAIGHT = [0, 0.25, 0.5, 0.75, 1];
+
+const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
+const luma = (r, g, b) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+const bent = c => c?.some((v, i) => v !== STRAIGHT[i]);
+const curved = c => c && Object.values(c).some(bent);
+const hued = h => h?.some(x => x?.some(Boolean));
+/** Whether the table of colours changes anything. */
+export const tinted = a => !!(a.lut && (a.strength ?? 100) || hued(a.hsl) || curved(a.curve) || CONTROLS.some(([k, , min]) => min !== undefined && !PLACED.includes(k) && a[k]));
+export const changes = a => !!a && (tinted(a) || PLACED.some(k => a[k]));
+/** The effects that are not in the table, 0 to 1. */
+export const placed = a => Object.fromEntries(PLACED.filter(k => a[k]).map(k => [k, a[k] / 100]));
+
+/** A smooth curve through five points, evenly spread from 0 to 1, that never overshoots between two of them. */
+export function bend(points, x) {
+  if (!points) return x;
+  const i = Math.min(3, Math.max(0, Math.floor(x * 4))), t = x * 4 - i, d = k => points[k + 1] - points[k];
+  const slope = k => { const a = d(Math.max(0, k - 1)), b = d(Math.min(3, k)); return a * b <= 0 ? 0 : 2 * a * b / (a + b); };
+  const p = points[i], q = points[i + 1], m = slope(i), n = slope(i + 1);
+  return clamp((2 * t ** 3 - 3 * t * t + 1) * p + (t ** 3 - 2 * t * t + t) * m + (-2 * t ** 3 + 3 * t * t) * q + (t ** 3 - t * t) * n);
+}
+
+function toHsl(r, g, b) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  if (!d) return [0, 0, l];
+  const h = max === r ? (g - b) / d + 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60) % 360, d / (1 - Math.abs(2 * l - 1)), l];
+}
+function fromHsl(h, s, l) {
+  const f = n => { const k = (n + h / 30) % 12; return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  return [f(0), f(8), f(4)];
+}
+/** Each of the eight colours moves what is near it on the colour wheel, shared with its neighbour. */
+function hslShift(r, g, b, hsl) {
+  const [h, s, l] = toHsl(r, g, b);
+  if (!s) return [r, g, b];
+  let i = HUES.findLastIndex(([, at]) => h >= at), j = (i + 1) % HUES.length;
+  const span = (HUES[j][1] - HUES[i][1] + 360) % 360, w = (h - HUES[i][1]) / span, of = k => (hsl[i]?.[k] || 0) * (1 - w) + (hsl[j]?.[k] || 0) * w;
+  return fromHsl((h + of(0) * 0.3 + 360) % 360, clamp(s * (1 + of(1) / 100)), clamp(l + of(2) / 100 * 0.25 * Math.min(1, s * 2)));
+}
+
+/** One colour, 0 to 1, after all adjustments of `a`. `lut`: { size, data } of an imported table. */
+export function colour([r, g, b], a, lut) {
+  const v = k => (a[k] || 0) / 100;
+  const all = fn => { r = clamp(fn(r, 0)); g = clamp(fn(g, 1)); b = clamp(fn(b, 2)); };
+  if (a.bright) { const k = 2 ** -v('bright'); all(x => x ** k); }
+  if (a.glare) all(x => x * (1 + v('glare') * 0.5)); // like more or less light on the sensor
+  if (a.temp || a.tint) { const t = v('temp') * 0.12, m = v('tint') * 0.1; all((x, i) => x + x * (1 - x) * 2 * [t + m / 2, -m, m / 2 - t][i]); }
+  if (a.contrast) { const k = v('contrast'); all(x => k > 0 ? x + (x * x * (3 - 2 * x) - x) * k * 1.4 : 0.5 + (x - 0.5) * (1 + k * 0.6)); }
+  if (a.highlight || a.shadow || a.white || a.black) {
+    const y = luma(r, g, b), d = v('highlight') * 0.6 * y * y * (1 - y) + v('shadow') * 0.6 * y * (1 - y) * (1 - y) + v('white') * 0.25 * y ** 4 + v('black') * 0.25 * (1 - y) ** 4;
+    all(x => x + d);
+  }
+  if (curved(a.curve)) all((x, i) => bend(a.curve['rgb'[i]], bend(a.curve.all, x)));
+  if (a.satur) { const y = luma(r, g, b), k = 1 + v('satur'); all(x => y + (x - y) * k); }
+  if (hued(a.hsl)) [r, g, b] = hslShift(r, g, b, a.hsl);
+  if (a.fade) { const k = v('fade'); all(x => x * (1 - 0.25 * k) + 0.16 * k); }
+  if (lut) { const k = (a.strength ?? 100) / 100, to = lookUp(lut, r, g, b); all((x, i) => x + (to[i] - x) * k); }
+  return [r, g, b];
+}
+
+/** The table as the iPhone wants it: RGBA floats, red changing fastest. */
+export function cube(a, lut, n = CUBE) {
+  const out = new Float32Array(n * n * n * 4);
+  let at = 0;
+  for (let b = 0; b < n; b++) for (let g = 0; g < n; g++) for (let r = 0; r < n; r++) {
+    out.set(colour([r / (n - 1), g / (n - 1), b / (n - 1)], a, lut), at);
+    out[at + 3] = 1;
+    at += 4;
+  }
+  return out;
+}
+
+/** Between the eight entries around a colour. */
+function lookUp({ size, data }, r, g, b) {
+  const at = [r, g, b].map(x => clamp(x) * (size - 1)), lo = at.map(x => Math.min(size - 2, Math.floor(x))), out = [0, 0, 0];
+  for (let c = 0; c < 8; c++) {
+    const p = lo.map((v, k) => v + (c >> k & 1)), w = at.reduce((w, x, k) => w * (c >> k & 1 ? x - lo[k] : 1 - x + lo[k]), 1), i = (p[0] + size * (p[1] + size * p[2])) * 3;
+    for (let k = 0; k < 3; k++) out[k] += data[i + k] / 255 * w;
+  }
+  return out;
+}
+
+/** Reads a .cube file (3D). Returns { size, data } with bytes, at most 33 points per side. */
+export function parseCube(text) {
+  let size = 0, min = [0, 0, 0], max = [1, 1, 1];
+  const values = [];
+  for (const line of text.split(/\r?\n/)) {
+    const parts = line.trim().split(/\s+/);
+    if (parts[0] === 'LUT_3D_SIZE') size = +parts[1];
+    else if (parts[0] === 'DOMAIN_MIN') min = parts.slice(1, 4).map(Number);
+    else if (parts[0] === 'DOMAIN_MAX') max = parts.slice(1, 4).map(Number);
+    else if (parts.length === 3 && !isNaN(parts[0])) values.push(...parts.map(Number));
+  }
+  if (!(size >= 2 && size <= 129) || values.length !== size ** 3 * 3 || values.some(v => !Number.isFinite(v))) throw new Error('file này không phải LUT 3D dạng .cube.');
+  const data = Uint8Array.from(values, (v, i) => Math.round(clamp((v - min[i % 3]) / (max[i % 3] - min[i % 3])) * 255));
+  if (size <= 33) return { size, data };
+  const small = new Uint8Array(33 ** 3 * 3), big = { size, data };
+  for (let i = 0; i < 33 ** 3; i++) small.set(lookUp(big, i % 33 / 32, Math.floor(i / 33) % 33 / 32, Math.floor(i / 1089) / 32).map(v => Math.round(v * 255)), i * 3);
+  return { size: 33, data: small };
+}

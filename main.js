@@ -18,6 +18,7 @@ import { sounds, soundOf, loadSounds, importSounds, removeSound, kit, kitOf, fet
 import * as projects from './projects.js';
 import { loadMatte, cutout, findHeads, headBetween, STEP } from './matte.js';
 import * as T from './timeline.js';
+import { makeGrade, gradePlan } from './grade.js';
 import { makePlayer } from './player.js';
 import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn } from './film.js';
 import { native, named, Held, call, on as notice } from './lib/core.js';
@@ -216,11 +217,15 @@ function replay() {
   settle();
   player.load({ shots: T.shots(edit), sounds: T.sounds(edit), length: T.lanes(edit).length }, T.untouched(edit, info.duration));
   $('#total').textContent = clock(player.length);
+  recolor();
 }
+/** Sends the colours to the iPhone app; the film stays as it is. */
+function recolor() { if (native) player.grade(gradePlan(edit)); }
 $('#play').onclick = () => { until = Infinity; player.paused ? player.play() : player.pause(); };
 $('#seek').oninput = e => player.seek(e.target.value * player.length);
 
 /* ---------- timeline ---------- */
+let grade = null; // the panel of colours
 const strip = makeStrip($('#strip'), player, {
   state: () => ({ edit, cues, length: player.length, files: media => ({ ...(media ? bellOf(media) || project.media[media] : { duration: info.duration, peaks: project.peaks }), thumbs: thumbs.get(media) }) }),
   change, addFx: () => shelve('fx'), cross: openCross, crossed: () => $('#cross').hidden ? null : joint,
@@ -241,6 +246,25 @@ const strip = makeStrip($('#strip'), player, {
 const LAYOUTS = [{ name: 'Hai dòng' }, { name: 'Một dòng', single: true }, { name: 'Xếp dọc', upright: true }];
 const nextLayout = () => { const all = mark => chosenCues().every(c => c.words[0][mark]); return !chosenCues().length ? 1 : all('upright') ? 0 : all('single') ? 2 : 1; };
 const chosenCues = () => cutting() ? strip.cues.map(i => cues[i]).filter(Boolean) : [];
+grade = makeGrade({
+  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, choose: s => strip.choose(s), fail: text => status(text, { error: true }),
+  commit() { keep(); recolor(); $('#export').disabled = !ready() || !!job; strip.draw(); }
+});
+/** Cuts at the line and throws away what is left of it, or right of it. */
+function shear(left) {
+  const at = player.time, sel = strip.sel;
+  strip.choose(null);
+  const done = change(edit => { const next = T.cut(edit, at, sel); return next && T.remove(edit, left ? { lane: next.lane, i: next.i - 1 } : next); });
+  if (!done) advise('Đặt vạch trắng vào giữa một đoạn rồi bấm lại.');
+}
+$('#trim-left').onclick = () => shear(true);
+$('#trim-right').onclick = () => shear(false);
+$('#copy').onclick = () => {
+  const { sel } = strip;
+  if (!sel) return;
+  const next = change(edit => T.duplicate(edit, sel));
+  if (next) strip.choose(next); else advise('Đoạn có giọng nói gốc không nhân bản được, để lời không bị đọc hai lần.');
+};
 /** Shows what can be done with the things chosen. */
 function tools() {
   const { pieces, cues: list, many } = strip, mode = pieces.length ? list.length ? 'mixed' : 'piece' : list.length ? 'cue' : 'none', name = (id, text) => put($(id + ' span'), 'textContent', text);
@@ -249,7 +273,9 @@ function tools() {
   if (chosen.length !== 1) $('#reword').hidden = true;
   $('#magnet').ariaPressed = String(!edit?.free);
   if (!chosen.some(c => c.words[0].dx || c.words[0].dy || c.words[0].zoom)) $('#home-cues').hidden = true;
-  if (pieces.length > 1) $('#swap').hidden = true;
+  if (pieces.length > 1) $('#swap').hidden = $('#copy').hidden = true;
+  if (pieces.length && pieces.every(s => s.lane === 'adjust')) for (const id of ['#detach', '#cross-tool', '#swap', '#loud']) $(id).hidden = true;
+  grade?.show();
   if (!story()) $('#stack').hidden = true;
   $('#many').ariaPressed = String(many);
   name('#many', many ? `Đã chọn ${pieces.length + list.length}` : 'Chọn nhiều');
@@ -279,6 +305,7 @@ function change(fn) {
   replay();
   rebuild();
   dialLoud();
+  grade.show();
   return out;
 }
 $('#magnet').onclick = () => {
@@ -290,7 +317,7 @@ $('#magnet').onclick = () => {
 const picking = () => strip.many || !!(picked.size || strip.pieces.length || strip.cues.length);
 /** A tap where nothing is lets go of everything chosen. Not on document: Safari sends no such taps there. */
 function release() { if (picking()) { strip.many = false; strip.choose(null); } }
-$('#editor').onclick = e => { if (!e.target.closest('button, a, input, select, label, summary, dialog, .end, #overlay, #status, #paint, #volume, #fades, #cross, #edit')) release(); };
+$('#editor').onclick = e => { if (!e.target.closest('button, a, input, select, label, summary, dialog, .end, #overlay, #status, #paint, #volume, #fades, #cross, #grade, #edit')) release(); };
 $('#unpick').onclick = release;
 const cutting = () => !$('#tab-cut').hidden;
 $('#cut').onclick = () => {
@@ -358,6 +385,7 @@ $('#cross-kinds').append(...[['', { name: 'Không' }], ...Object.entries(KINDS)]
 }));
 /** Shows the choices for the cut before piece i. */
 function openCross(i) {
+  grade.close();
   joint = i;
   $('#volume').hidden = $('#fades').hidden = $('#tools').hidden = true; $('#cross').hidden = false;
   strip.choose(null);
@@ -1145,7 +1173,7 @@ async function open(f, saved, replace) {
 /** The timeline of a saved project with its files. Pieces whose file is gone are left out. */
 async function gather(saved, duration) {
   if (!saved?.edit) return null;
-  const edit = { fx: [], ...structuredClone(saved.edit) }, found = new Map(); // from before there were effects
+  const edit = { fx: [], adjust: [], ...structuredClone(saved.edit) }, found = new Map(); // from before there were effects
   if (edit.main.some(p => !p.media && !p.gap && p.to > duration + 0.1)) return null; // another video was chosen in its place
   const used = new Set([...edit.main, ...edit.over, ...edit.music, ...edit.fx].map(p => p.media).filter(m => m && !bellOf(m)));
   for (const media of used) {
@@ -1320,7 +1348,7 @@ $('#export').onclick = async () => {
       drawOverlay: (ctx, t, w, h, frame) => drawCaption(ctx, w, h, t, snap, look, matte && (() => cutout(matte, (c, a, b) => c.drawImage(frame, 0, 0, a, b)))) };
     if (native) {
       const size = crop() || outputSize(info.width, info.height, 1080), lanes = { shots: T.shots(cuts), sounds: T.sounds(cuts), length: T.lanes(cuts).length };
-      const out = await shoot({ edit: lanes, fileOf, size, moves: shots, cues: snap.filter(c => !isOff(c)), look, name: file.name.replace(/\.[^.]+$/, '') + ' - caption', signal: mine.signal, onProgress: say });
+      const out = await shoot({ edit: lanes, fileOf, size, moves: shots, grade: gradePlan(cuts), cues: snap.filter(c => !isOff(c)), look, name: file.name.replace(/\.[^.]+$/, '') + ' - caption', signal: mine.signal, onProgress: say });
       if (!live()) return;
       if (!out) return status('Đã hủy xuất.');
       const done = `Xong, ${(out.size / 1e6).toFixed(1)} MB`, other = ['Chia sẻ', () => passOn(out)];

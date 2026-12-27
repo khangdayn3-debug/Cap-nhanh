@@ -11,21 +11,23 @@
 //   fx:    [{ at, from, to, media, vol }]  sound effects
 //          auto: laid by chime() for the word said at that second of the video; own: since then moved by hand
 //   rung:  { auto: [by, media, at, from, to] } of all that chime() has laid, so that what was deleted stays away
+//   adjust: [{ at, from: 0, to, still: true, row, color }]  layers of colour adjustments (color.js) over everything below them;
+//          a piece of main or over may carry `color` of its own
 //   mute:  the sound of every clip is off; music, effects and a voice on its own track are not
-const SHORT = 0.2, LONG = 60; // seconds: the shortest piece, the longest photo
+const SHORT = 0.2, LONG = 60, LAYER = 36000; // seconds: the shortest piece, the longest photo, the longest layer
 const len = p => p.to - p.from, end = p => p.at + len(p), near = 1e-3;
 
-export const fresh = duration => ({ main: [{ from: 0, to: duration }], over: [], voice: null, music: [], fx: [], loud: 1 });
+export const fresh = duration => ({ main: [{ from: 0, to: duration }], over: [], voice: null, music: [], fx: [], adjust: [], loud: 1 });
 /** Nothing edited yet: the video plays and exports as it is. */
 export const untouched = (edit, duration) => edit.main.length === 1 && !edit.main[0].media && edit.main[0].from === 0 && edit.main[0].to === duration &&
-  !edit.over.length && !edit.voice && !edit.music.length && !edit.fx.length && edit.loud === 1 && !edit.mute;
+  !edit.over.length && !edit.voice && !edit.music.length && !edit.fx.length && !edit.adjust?.length && !edit.main[0].color && edit.loud === 1 && !edit.mute;
 
 /** Every track with the place of its pieces, and how long the whole lasts. */
 export function lanes(edit) {
   let at = 0;
   const main = edit.main.map(p => { const q = { ...p, at }; at += len(p); return q; });
   const voice = edit.voice || main.filter(p => !p.media && !p.gap);
-  return { main, over: edit.over, voice, music: edit.music, fx: edit.fx, shown: at, length: Math.max(at, ...edit.voice?.map(end) || []) }; // the voice may outlast the picture
+  return { main, over: edit.over, voice, music: edit.music, fx: edit.fx, adjust: edit.adjust || [], shown: at, length: Math.max(at, ...edit.voice?.map(end) || []) }; // the voice may outlast the picture
 }
 const follows = (a, b) => a && a.media === b.media && !a.gap === !b.gap && Math.abs(a.start + (b.from - a.from) - b.start) < near && Math.abs(a.end - b.start) < near && !b.enter;
 /** Joins what plays on without a jump: a cut with nothing taken out is not seen or heard. */
@@ -45,6 +47,59 @@ export function shots(edit) {
   under(t, length);
   const list = joined(out), long = s => s.end - s.start;
   return list.map((s, i) => s.enter ? { ...s, enter: { kind: s.enter.kind, half: Math.min(s.enter.secs, long(s), long(list[i - 1])) / 2 } } : s); // a short piece leaves room for the transition at its other end
+}
+/** Where colours are changed, in the order of applying: [{ start, end, color }], first those of the clips, then the layers from the lowest row up. */
+export function grades(edit) {
+  const { main, over, adjust, length } = lanes(edit), out = [];
+  const put = (start, stop, color) => { if (color && Math.min(stop, length) - start > near) out.push({ start, end: Math.min(stop, length), color }); };
+  for (const p of main) { // under a picture that covers it, the colour of the clip is not seen
+    let t = p.at;
+    for (const o of over) if (end(o) > t && o.at < end(p)) { put(t, o.at, p.color); t = end(o); }
+    put(t, end(p), p.color);
+  }
+  for (const o of over) put(o.at, end(o), o.color);
+  for (const l of [...adjust].sort((a, b) => a.row - b.row)) put(l.at, end(l), l.color);
+  return out;
+}
+/** Puts every layer in the lowest row where it covers no other one; a layer keeps its row when it can. `first`: the one that was just moved. */
+export function stack(edit, first) {
+  const placed = [], meets = (a, b) => a.at < end(b) - near && b.at < end(a) - near;
+  for (const l of [...edit.adjust || []].sort((a, b) => (b === first) - (a === first) || a.row - b.row)) {
+    const taken = row => placed.some(o => o.row === row && meets(o, l));
+    if (l.row === undefined || taken(l.row)) for (l.row = 0; taken(l.row);) l.row++;
+    placed.push(l);
+  }
+}
+/** A new layer from t to the end of the video (or for `long` seconds). Returns the piece. */
+export function addLayer(edit, t, long, color = {}) {
+  edit.adjust ??= [];
+  const layer = { at: Math.max(0, t), from: 0, to: Math.max(SHORT, long), still: true, color };
+  edit.adjust.push(layer);
+  stack(edit);
+  return { lane: 'adjust', i: edit.adjust.indexOf(layer) };
+}
+/** A copy of a piece: a clip right after itself, a loose piece in the next free place (a layer in the row above). */
+export function duplicate(edit, { lane, i }) {
+  const p = edit[lane][i], { at } = lanes(edit)[lane][i], copy = structuredClone(p);
+  delete copy.enter; delete copy.auto; delete copy.own;
+  if (lane === 'main') {
+    if (!p.media) return null; // the voice would be heard twice, and its words stand there twice
+    return insert(edit, at + len(p), copy);
+  }
+  if (lane === 'adjust') { delete copy.row; edit.adjust.push(copy); stack(edit); return { lane, i: edit.adjust.length - 1 }; }
+  if (lane === 'voice') return null;
+  return lay(edit, lane, at + len(p), (({ at, ...rest }) => rest)(copy));
+}
+/** Moments to snap to: the ends of every piece except `not`, the beginning and `more`. */
+export function edges(edit, not = [], more = []) {
+  const all = lanes(edit);
+  return [0, ...more, ...['main', 'over', 'music', 'adjust', 'voice'].flatMap(lane => all[lane].filter((p, i) => !p.gap && !not.some(s => s.lane === lane && s.i === i)).flatMap(p => [p.at, end(p)]))];
+}
+/** d changed so that one of `ends` moved by d meets one of `marks`, if it comes within `reach`. Returns [d, the mark or null]. */
+export function snap(ends, d, marks, reach) {
+  let best = reach, out = [d, null];
+  for (const e of ends) for (const m of marks) if (Math.abs(m - e - d) < best) { best = Math.abs(m - e - d); out = [m - e, m]; }
+  return out;
 }
 /** The pieces of the main track, by number, that another one stands right before: there a transition can be. */
 export const cuts = ({ main }) => main.flatMap((p, i) => i && !p.gap && !main[i - 1].gap ? [i] : []);
@@ -200,6 +255,7 @@ export function remove(edit, { lane, i }) {
     if (edit.free) { spread(edit, list.filter(s => s.p !== edit.main[i])); return true; }
   }
   edit[lane].splice(i, 1);
+  if (lane === 'adjust') stack(edit);
   if (lane === 'main') closeUp(edit, p.at, end(p));
   return true;
 }
@@ -207,6 +263,10 @@ export function remove(edit, { lane, i }) {
 export const clear = (edit, sels) => [...sels].sort((a, b) => (a.lane === 'main') - (b.lane === 'main') || b.i - a.i).map(s => remove(edit, s)).every(Boolean);
 /** How far, in seconds, the left or right end of a piece can be pulled: [least, most]. `duration` is that of its file. */
 export function reach(edit, { lane, i }, side, duration) {
+  if (lane === 'adjust') { // layers of other rows are not in its way
+    const p = edit.adjust[i], row = edit.adjust.filter(q => q !== p && q.row === p.row), before = Math.max(0, ...row.filter(q => end(q) <= p.at + near).map(end)), after = Math.min(Math.max(duration, end(p)), ...row.filter(q => q.at >= end(p) - near).map(q => q.at));
+    return side === 'left' ? [before - p.at, len(p) - SHORT] : [SHORT - len(p), Math.max(0, after - end(p))];
+  }
   const list = lanes(edit)[lane].filter(q => !q.gap), p = lanes(edit)[lane][i], k = list.findIndex(q => q.at === p.at), loose = lane !== 'main' || edit.free, left = side === 'left';
   const file = left ? p.from : duration - p.to; // what the file still has on that side
   let room = p.still ? LONG - len(p) : file;
@@ -235,6 +295,7 @@ export function trim(edit, { lane, i }, side, d) {
 export function space(edit, sels) {
   const all = lanes(edit), along = (lane, i) => sels.some(s => s.lane === lane && s.i === i);
   return sels.reduce(([least, most], { lane, i }) => {
+    if (lane === 'adjust') return [Math.max(least, -all.adjust[i].at), Math.min(most, Math.max(0, all.length - SHORT - all.adjust[i].at))]; // it goes to another row when it has to
     const list = all[lane], p = list[i], a = list.findLastIndex((q, k) => k < i && !q.gap), b = list.findIndex((q, k) => k > i && !q.gap);
     const left = along(lane, a) ? -Infinity : (a < 0 ? 0 : end(list[a])) - p.at;
     const right = along(lane, b) ? Infinity : b > 0 ? list[b].at - end(p) : lane === 'main' ? LONG : Math.max(0, all.length - SHORT - p.at);
@@ -246,6 +307,7 @@ export function move(edit, sels, d) {
   const moved = sels.map(({ lane, i }) => ({ lane, p: edit[lane][i] })), own = moved.filter(s => s.lane === 'main').map(s => s.p);
   if (own.length) along(edit, () => spread(edit, stand(edit).map(({ p, at }) => ({ p, at: own.includes(p) ? at + d : at }))), moved.map(s => s.p));
   for (const { lane, p } of moved) if (lane !== 'main') p.at += d;
+  for (const { lane, p } of moved) if (lane === 'adjust') stack(edit, p);
   return moved.map(({ lane, p }) => ({ lane, i: edit[lane].indexOf(p) }));
 }
 

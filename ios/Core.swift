@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 import WebKit
 
 @MainActor final class Core: NSObject, WKScriptMessageHandlerWithReply, PHPickerViewControllerDelegate {
-    struct Ask: Decodable { let path, key, name, type, text, data, kind: String?; let t, x, y, w, h, step: Double?; let most, count: Int?; let play: Bool?; let plan: Plan?; let screen: Screen? }
+    struct Ask: Decodable { let path, key, name, type, text, data, kind: String?; let t, x, y, w, h, step: Double?; let most, count: Int?; let play: Bool?; let plan: Plan?; let screen: Screen?; let grade: Grade? }
     struct Box: Encodable { let path: String }
     struct Spot: Encodable { let t: Double }
     struct Wits: Encodable { let ear: Bool; let mind: String? }
@@ -94,6 +94,7 @@ import WebKit
         // preview
         case "place": stage.frame = CGRect(x: a.x ?? 0, y: a.y ?? 0, width: a.w ?? 0, height: a.h ?? 0)
         case "load": return try json(await stage.load(need(a.plan), at: a.t ?? 0, play: a.play ?? false))
+        case "grade": stage.grade(try need(a.grade))
         case "play": await stage.play(from: a.t ?? 0)
         case "pause": return try json(Spot(t: stage.pause()))
         case "seek": stage.seek(to: a.t ?? 0)

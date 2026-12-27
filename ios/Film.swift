@@ -92,10 +92,12 @@ func upright(_ image: CIImage, _ t: CGAffineTransform) -> CIImage {
 
 struct Film {
     let scene = AVMutableComposition(), looks = AVMutableVideoComposition(), mix = AVMutableAudioMix()
+    let painter: Painter
 
     /// `live`: for the preview. Files are found by `place`.
     @MainActor init(_ plan: Plan, live: Bool, place: (String) throws -> URL) async throws {
-        let painter = Painter(plan), end = moment(plan.length)
+        self.painter = Painter(plan)
+        let painter = self.painter, end = moment(plan.length)
         guard plan.length > 0, !plan.shots.isEmpty else { throw Trouble("Timeline đang trống.") }
 
         // Photos and gaps have no track, and a film is only as long as its tracks: a black second, stretched, holds it open.

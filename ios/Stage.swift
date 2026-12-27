@@ -33,6 +33,14 @@ final class Stage: UIView {
     private var now: Double { let t = player.currentTime().seconds; return t.isFinite ? t : 0 }
     private func tick() { if going, player.rate > 0 { tell("tick", now) } }
 
+    private var painter: Painter?, colors: Grade?
+    /// New colours for the film on show: only its picture is made again, not the film.
+    func grade(_ next: Grade) {
+        colors = next
+        painter?.grade = next
+        redraw()
+    }
+
     /// Takes over an edit and shows it at t. Returns false when a later one took its place meanwhile.
     func load(_ plan: Plan, at t: Double, play: Bool) async throws -> Bool {
         turn += 1
@@ -45,6 +53,8 @@ final class Stage: UIView {
         step("begins")
         let film = try await Film(plan, live: true, place: Shelf.place)
         guard mine == turn else { return false }
+        painter = film.painter
+        if let colors { painter?.grade = colors } // they may have changed while the film was built
         if let shown = Compositor.shown { // stays in sight until the new film has its first picture
             let image = CIImage(cvPixelBuffer: shown, options: [.colorSpace: NSNull()])
             last.image = ink.createCGImage(image, from: image.extent).map { UIImage(cgImage: $0) }
@@ -92,7 +102,7 @@ final class Stage: UIView {
             aiming = false
         }
     }
-    func clear() { turn += 1; going = false; player.pause(); player.replaceCurrentItem(with: nil); last.image = nil; Compositor.shown = nil; Source.forget() }
+    func clear() { turn += 1; painter = nil; colors = nil; going = false; player.pause(); player.replaceCurrentItem(with: nil); last.image = nil; Compositor.shown = nil; Source.forget() }
 
     /// The picture on show, without the page's captions.
     func grab(width: CGFloat) -> String? {

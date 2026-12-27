@@ -1,8 +1,8 @@
 // The timeline on screen. It scrolls under a fixed line, the moment being shown. Tap a piece to choose it, then pull its
 // ends or drag it, a picture also up or down to the other row: while the magnet is on, a piece of the main track changes places with the others. Two fingers change the scale.
-import { lanes, reach, space, trim, move, slot, reorder, landing, joints, cuts } from './timeline.js';
+import { lanes, reach, space, trim, move, slot, reorder, landing, joints, cuts, edges, snap } from './timeline.js';
 
-const TILE = 40, WAVE = { main: '#3fd6ab', voice: '#3fd6ab', music: '#b795ff', fx: '#ff8fa6' }, HIGH = { cues: 32, over: 44, main: 54, voice: 34, music: 34, fx: 34 }, GAP = 5;
+const TILE = 40, WAVE = { main: '#3fd6ab', voice: '#3fd6ab', music: '#b795ff', fx: '#ff8fa6' }, HIGH = { cues: 32, over: 44, main: 54, voice: 34, music: 34, fx: 34, adjust: 28 }, GAP = 5;
 export const PEAKS = 20; // loudness values per second
 
 /** Loudness over time, 0 to 255, for the drawn wave. */
@@ -93,6 +93,10 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
     };
   }
 
+  /** The line that shows what a dragged end has snapped to. */
+  const guide = make('i', 'guide');
+  function guided(mark) { if (mark === null) return guide.remove(); guide.style.left = mark * scale + 'px'; if (!guide.isConnected) rail.append(guide); }
+
   /** Slopes where music swells and falls, crossed where it blends into the next. */
   function ramps(p, i) {
     const { edit, length } = state(), blend = joints(edit).includes(i) && p.blend, over = Math.max(0, p.at + p.to - p.from - length);
@@ -104,15 +108,16 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
   }
   function piece(lane, p, i, top, file) {
     const el = make('button', 'piece ' + lane), wide = (p.to - p.from) * scale, x = p.at * scale, on = at(lane, i) >= 0, sel = { lane, i };
-    const name = lane === 'music' || lane === 'fx' ? file?.name || 'Âm thanh' : lane === 'voice' ? 'Giọng nói' : p.still ? 'Ảnh' : p.media ? 'Video ghép' : 'Video';
+    const name = lane === 'adjust' ? 'Chỉnh màu' : lane === 'music' || lane === 'fx' ? file?.name || 'Âm thanh' : lane === 'voice' ? 'Giọng nói' : p.still ? 'Ảnh' : p.media ? 'Video ghép' : 'Video';
     el.style.cssText = `left:${x}px;top:${top}px;width:${Math.max(4, wide - 2)}px;height:${HIGH[lane]}px`;
     el.ariaLabel = `${name}, ${secs(p.to - p.from)}`; el.ariaPressed = String(on);
+    if (p.color && lane !== 'adjust') el.classList.add('graded');
     const pic = lane === 'main' || lane === 'over', heard = lane === 'main' && !p.media && !state().edit.voice; // the voice is drawn on the video until it has a track of its own
     if (pic) el.append(tiles(p, file));
     if (heard && file?.peaks) el.append(wave(lane, file, p.from, p.to, Math.max(4, wide - 2), 16));
     else if (!pic && file?.peaks) el.append(wave(lane, file, p.from, p.to, Math.max(4, wide - 2), HIGH[lane] - 12));
     if (lane === 'music') el.append(...ramps(p, i));
-    const about = w => [!pic && name, (on || p.media && pic) && secs(w)].filter(Boolean).join(' · '), label = make('small', '', about(p.to - p.from));
+    const about = w => [!pic && name, p.color && pic && 'màu', (on || p.media && pic) && secs(w)].filter(Boolean).join(' · '), label = make('small', '', about(p.to - p.from));
     el.append(label);
     el.classList.toggle('quiet', heard && !!state().edit.mute);
     el.onclick = () => dragged || tap(sel);
@@ -130,9 +135,11 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
       el.classList.add('loose');
       el.onpointerdown = e => {
         const all = pieces().filter(s => s.lane !== 'main' || edit.free), rest = all.some(s => s.lane === 'main') ? [] : sels.filter(s => s.lane === 'cues'); // captions get other numbers when the video moves
-        const [least, most] = space(edit, all), hold = d => Math.max(least, Math.min(most, d));
-        drag(e, tall ? [-p.at, Math.max(most, state().length - p.at)] : [least, most], (d, y) => { slide(rail.querySelectorAll('.loose, .end'), far(y) ? d : hold(d), tall ? down(y) : 0); aim(d, y); },
-          (d, y) => far(y) ? climb(sel, p.at + d) : hold(d) ? choose([...change(edit => move(edit, all, hold(d))), ...rest]) : draw(), tall);
+        const [least, most] = space(edit, all), marks = edges(edit, all, [player.time]), ends = all.flatMap(s => { const q = lanes(edit)[s.lane][s.i]; return [q.at, q.at + q.to - q.from]; });
+        let mark = null;
+        const hold = d => { const [to, m] = snap(ends, d, marks, 8 / scale), kept = Math.max(least, Math.min(most, to)); mark = kept === to ? m : null; return kept; };
+        drag(e, tall ? [-p.at, Math.max(most, state().length - p.at)] : [least, most], (d, y) => { slide(rail.querySelectorAll('.loose, .end'), far(y) ? d : hold(d), tall ? down(y) : 0); guided(far(y) ? null : mark); aim(d, y); },
+          (d, y) => { guided(null); if (far(y)) return climb(sel, p.at + d); const by = hold(d); guided(null); if (by) choose([...change(edit => move(edit, all, by)), ...rest]); else draw(); }, tall);
       };
     } else if (edit.main.length > 1) {
       el.classList.add('loose');
@@ -150,12 +157,17 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
     const ends = ['left', 'right'].map(side => {
       const h = make('span', 'end ' + side, side === 'left' ? '‹' : '›');
       h.style.cssText = `left:${side === 'left' ? x - 16 : x + wide - 2}px;top:${top}px;height:${HIGH[lane]}px`;
-      h.onpointerdown = e => drag(e, reach(state().edit, sel, side, file?.duration ?? 0), d => {
+      h.onpointerdown = e => {
+        const range = reach(state().edit, sel, side, lane === 'adjust' ? state().length : file?.duration ?? 0), edge = side === 'left' ? p.at : p.at + p.to - p.from, marks = edges(state().edit, [sel], [player.time]);
+        const hold = d => { const [to, mark] = snap([edge], d, marks, 8 / scale); if (to < range[0] || to > range[1]) { guided(null); return d; } guided(mark); return to; };
+        drag(e, range, raw => {
+        const d = hold(raw);
         h.style.translate = d * scale + 'px';
         const now = wide + (side === 'left' ? -d : d) * scale;
         el.style.width = Math.max(4, now - 2) + 'px'; if (side === 'left') el.style.left = x + d * scale + 'px';
         label.textContent = about(now / scale);
-      }, d => choose(change(edit => trim(edit, sel, side, d))));
+        }, raw => { const d = hold(raw); guided(null); choose(change(edit => trim(edit, sel, side, d))); });
+      };
       return h;
     });
     return [el, ...ends];
@@ -211,7 +223,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
       }));
     });
     top += HIGH.cues + GAP;
-    for (const lane of ['over', 'main', 'voice', 'music', 'fx']) {
+    for (const lane of ['over', 'main', 'adjust', 'voice', 'music', 'fx']) {
       if (lane === 'fx' && !all.fx.length) {
         const add = make('button', 'none');
         add.append(make('span', '', '+ Hiệu ứng âm thanh'));
@@ -221,13 +233,13 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
       } else if (lane === 'voice' && !edit.voice || !all[lane].length) continue;
       all[lane].forEach((p, i) => {
         if (p.gap) return;
-        const file = files(p.media), now = () => piece(lane, p, i, top, file);
+        const file = lane === 'adjust' ? null : files(p.media), y = top + (lane === 'adjust' ? p.row * (HIGH.adjust + GAP) : 0), now = () => piece(lane, p, i, y, file);
         if (at(lane, i) >= 0) out.push(...now());
-        else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, top, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
+        else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, !!p.color, y, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
       });
       if (lane === 'main') out.push(hush(edit.mute, top), ...marks(edit, all.main, top));
       if (lane === 'main') box.parentElement.style.setProperty('--main', top + 'px');
-      top += HIGH[lane] + GAP;
+      top += (HIGH[lane] + GAP) * (lane === 'adjust' ? Math.max(...all.adjust.map(p => p.row)) + 1 : 1);
     }
     rail.style.height = top + 'px';
     box.parentElement.style.setProperty('--rail', top + 2 + 'px');

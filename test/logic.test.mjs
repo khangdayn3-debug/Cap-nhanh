@@ -1,3 +1,4 @@
+import { colour, changes, parseCube, cube, CONTROLS, STRAIGHT } from '../color.js';
 import { direct } from '../prompt.js';
 import assert from 'node:assert/strict';
 import { breakLines, makeCues, place, retime, drawCaption, dragged } from '../captions.js';
@@ -349,3 +350,32 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
   const said = ['đi chậm là đi sai đường', keys ?? 'I cannot', 'đi sai đường'];
   assert.equal((await direct(async () => said.shift(), 'x')).text, 'đi chậm là [đi sai đường]', 'choice written as ' + keys);
 }
+
+// colour: nothing set changes nothing, each control pulls its way, a .cube file is read
+{
+  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 0.01), mid = [0.5, 0.4, 0.3];
+  assert.ok(near(colour(mid, {}), mid) && !changes({}) && !changes({ curve: { all: [...STRAIGHT] } }), 'untouched colour');
+  assert.ok(colour(mid, { bright: 50 })[0] > 0.5 && colour(mid, { temp: 50 })[0] > 0.5 && colour(mid, { temp: 50 })[2] < 0.3, 'brighter, warmer');
+  assert.ok(near(colour(mid, { satur: -100 }), [0.415, 0.415, 0.415]), 'no saturation is grey');
+  for (const [k, , min, max] of CONTROLS) if (min !== undefined) for (const v of [min, max]) assert.ok([[0, 0, 0], mid, [1, 1, 1]].every(c => colour(c, { [k]: v }).every(x => x >= 0 && x <= 1)), 'in range: ' + k);
+  assert.ok(near(colour(mid, { hsl: [[0, 0, 0]] }), mid) && !near(colour(mid, { hsl: [[60, 0, 0], [60, 0, 0]] }), mid), 'HSL moves its hues');
+  const invert = ['TITLE "x"', 'LUT_3D_SIZE 2', ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => [1 - (i & 1), 1 - (i >> 1 & 1), 1 - (i >> 2)].join(' '))].join('\n');
+  assert.ok(near(colour(mid, {}, parseCube(invert)), [0.5, 0.6, 0.7]) && near(colour(mid, { strength: 0 }, parseCube(invert)), mid), 'imported table and its strength');
+  assert.throws(() => parseCube('LUT_3D_SIZE 4\n0 0 0'), /cube/);
+  assert.equal(cube({}, null, 2).join(), [0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1].join(), 'red changes fastest');
+}
+// layers: they stack in rows, move, copy and are applied in order
+{
+  const edit = T.fresh(10);
+  T.addLayer(edit, 0, 10, { bright: 1 }); T.addLayer(edit, 2, 3, { bright: 2 });
+  assert.deepEqual(edit.adjust.map(l => l.row), [0, 1], 'overlapping layers take two rows');
+  assert.ok(!T.untouched(edit, 10), 'a layer is an edit');
+  edit.main[0].color = { bright: 3 };
+  assert.deepEqual(T.grades(edit).map(g => g.color.bright), [3, 1, 2], 'clip first, then rows');
+  T.duplicate(edit, { lane: 'adjust', i: 1 });
+  assert.equal(edit.adjust[2].row, 2);
+  T.cut(edit, 5, { lane: 'adjust', i: 0 });
+  assert.equal(edit.adjust.length, 4, 'a layer can be cut');
+  assert.deepEqual(T.snap([1, 3], 0.95, [4], 0.1), [1, 4], 'an end snaps to a mark');
+}
+console.log('colour and layers ok');

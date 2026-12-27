@@ -14,6 +14,15 @@ struct Plan: Decodable {
     let length: Double, main: String, width, height: Int
     let shots: [Shot], sounds: [Sound], moves: [Move]
     var screens: [Screen]?
+    var grade: Grade?
+}
+
+/** Colour adjustments (grade.js): tables of colours by name, and where each applies, in order. */
+struct Grade: Decodable {
+    struct Span: Decodable { let start, end: Double; let cube: String?; let sharpen, clarity, vignette, grain: Double? }
+    let side: Int
+    let cubes: [String: Data]
+    let spans: [Span]
 }
 
 /** A caption: either words that move (`items`), or whole pictures one after the other (`flips`). */
@@ -69,8 +78,14 @@ final class Painter {
     private var letters: (screen: Int, pictures: [String: CIImage]) = (-1, [:]) // only of the caption on show: all of them would fill the memory
     private let people = VNGeneratePersonSegmentationRequest(), follow = VNSequenceRequestHandler()
 
+    private let lock = NSLock()
+    private var colors: Grade?
+    /// Set from the page while the film plays, read where the frames are made.
+    var grade: Grade? { get { lock.withLock { colors } } set { lock.withLock { colors = newValue } } }
+
     init(_ plan: Plan) {
         self.plan = plan
+        colors = plan.grade
         W = Double(plan.width); H = Double(plan.height)
         full = CGRect(x: 0, y: 0, width: plan.width, height: plan.height)
         people.qualityLevel = .balanced
@@ -91,7 +106,33 @@ final class Painter {
                 out = out.cropped(to: full)
             } else { out = dressed(now, Look(), zoom).composited(over: black).cropped(to: full) }
         }
-        return captions(t, over: out)
+        return captions(t, over: graded(t, out)) // captions keep their own colours
+    }
+
+    private func graded(_ t: Double, _ picture: CIImage) -> CIImage {
+        guard let grade else { return picture }
+        var out = picture
+        for s in grade.spans where t >= s.start && t < s.end {
+            if let name = s.cube, let table = grade.cubes[name] {
+                out = out.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": grade.side, "inputCubeData": table])
+            }
+            if let k = s.clarity { out = out.clampedToExtent().applyingFilter("CIUnsharpMask", parameters: ["inputRadius": W / 40, "inputIntensity": k * 0.8]).cropped(to: full) }
+            if let k = s.sharpen { out = out.clampedToExtent().applyingFilter("CISharpenLuminance", parameters: ["inputSharpness": k * 1.5, "inputRadius": W / 600]).cropped(to: full) }
+            if let k = s.vignette {
+                let edge = CIFilter.radialGradient(), far = Float(hypot(W, H) / 2)
+                edge.center = CGPoint(x: W / 2, y: H / 2); edge.radius0 = far * 0.45; edge.radius1 = far
+                edge.color0 = CIColor(red: 0, green: 0, blue: 0, alpha: 0); edge.color1 = CIColor(red: 0, green: 0, blue: 0, alpha: CGFloat(k))
+                out = edge.outputImage!.cropped(to: full).composited(over: out)
+            }
+            if let k = s.grain { // grey noise, new in every frame, laid softly over the picture
+                let shift = (t * 30).rounded()
+                let noise = CIFilter.randomGenerator().outputImage!.transformed(by: CGAffineTransform(translationX: (shift * 127).truncatingRemainder(dividingBy: 997), y: (shift * 71).truncatingRemainder(dividingBy: 991)))
+                let grey = noise.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k * 0.5, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: k * 0.5, y: 0, z: 0, w: 0), "inputBVector": CIVector(x: k * 0.5, y: 0, z: 0, w: 0),
+                    "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: 0.5 - k * 0.25, y: 0.5 - k * 0.25, z: 0.5 - k * 0.25, w: 1)])
+                out = grey.cropped(to: full).applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: full)
+            }
+        }
+        return out
     }
 
     private func zoom(_ t: Double) -> Double {
