@@ -43,7 +43,7 @@ import WebKit
         // files
         case "pick": return try await pick(video: a.kind == "video")
         case "append": // a file of the page, piece by piece
-            let path = a.path ?? Shelf.fresh(Shelf.ending(a.name ?? "")), url = try Shelf.place(path)
+            let path = a.path ?? Shelf.fresh(Shelf.ending(a.name ?? "", type: a.type ?? "")), url = try Shelf.place(path)
             guard path.hasPrefix("tmp/"), let data = Data(base64Encoded: try need(a.data)) else { throw Trouble("Không nhận được file.") }
             if a.path == nil { FileManager.default.createFile(atPath: url.path, contents: nil) }
             let handle = try FileHandle(forWritingTo: url)

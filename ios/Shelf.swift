@@ -1,6 +1,7 @@
 // The files of the app. The page names them by paths like "videos/ab12.mov" or "tmp/x.wav"; nothing outside these folders can be reached.
 import CryptoKit
 import Foundation
+import UniformTypeIdentifiers
 
 struct Held: Codable { var path: String; let name: String, type: String; let size: Int }
 
@@ -24,10 +25,11 @@ enum Shelf {
     static func held(_ path: String, name: String, type: String) throws -> Held {
         Held(path: path, name: name, type: type, size: try place(path).resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
     }
-    /// Letters and digits only, or nothing.
-    static func ending(_ name: String) -> String {
+    /// iOS tells by it how to read a file: from the type where the name has none.
+    static func ending(_ name: String, type: String = "") -> String {
         let e = (name as NSString).pathExtension.lowercased()
-        return e.count <= 5 && e.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } ? e : ""
+        if !e.isEmpty, UTType(filenameExtension: e)?.isDynamic == false { return e }
+        return UTType(mimeType: type)?.preferredFilenameExtension ?? ""
     }
     private static func code(_ key: String) -> String { SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined() }
 
