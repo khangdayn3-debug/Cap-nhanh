@@ -165,14 +165,25 @@ final class Painter {
                 out = n == 0 ? one : faded(one, 1 / Double(n + 1)).composited(over: out)
             }
         } else {
-            let rows = 320, shifts = brush(x, secs, rows)
-            if shifts.contains(where: { $0 != 0 }) { // a map of one point a row: 0.5 leaves it where it is
-                let map = shifts.flatMap { [Float(0.5 - $0), 0.5, 0.5, 1] }
-                let image = CIImage(bitmapData: map.withUnsafeBufferPointer { Data(buffer: $0) }, bytesPerRow: 16, size: CGSize(width: 1, height: rows), format: .RGBAf, colorSpace: nil)
-                let torn = CIFilter.displacementDistortion()
-                torn.inputImage = tiled(base); torn.scale = Float(W)
-                torn.displacementImage = image.samplingNearest().transformed(by: CGAffineTransform(scaleX: W, y: H / Double(rows)))
-                out = torn.outputImage?.cropped(to: full) ?? base
+            let rows = min(Int(H), 320), shifts = brush(x, secs, rows)
+            if shifts.contains(where: { $0 != 0 }) { // row by row in memory: a filter for it does not exist
+                let wide = Int(W), high = Int(H), line = wide * 4
+                var dots = [UInt8](repeating: 0, count: line * high)
+                ink.render(base, toBitmap: &dots, rowBytes: line, bounds: full, format: .BGRA8, colorSpace: nil)
+                dots.withUnsafeMutableBytes { all in
+                    var row = [UInt8](repeating: 0, count: line)
+                    for y in 0..<high {
+                        let by = ((Int((shifts[y * rows / high] * W).rounded()) % wide) + wide) % wide * 4
+                        if by == 0 { continue }
+                        let here = UnsafeMutableRawBufferPointer(rebasing: all[(y * line)..<((y + 1) * line)])
+                        row.withUnsafeMutableBytes { $0.copyMemory(from: UnsafeRawBufferPointer(here)) }
+                        row.withUnsafeBytes { old in // what leaves on one side comes in on the other
+                            UnsafeMutableRawBufferPointer(rebasing: here[by...]).copyMemory(from: UnsafeRawBufferPointer(rebasing: old[..<(line - by)]))
+                            here.copyMemory(from: UnsafeRawBufferPointer(rebasing: old[(line - by)...]))
+                        }
+                    }
+                }
+                out = CIImage(bitmapData: Data(dots), bytesPerRow: line, size: CGSize(width: wide, height: high), format: .BGRA8, colorSpace: nil)
             }
         }
         if now.split > 0.0005 {

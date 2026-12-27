@@ -38,6 +38,7 @@ globalThis.walk = async (say, shot, reload) => {
   await go(4.1); await nap(700); await shot('push');
   await go(11.5); $('#add-picture').click(); (await till('the question', () => $('#where').open && $('#where button[value=main]'))).click(); await nap(1500); $('#unpick').click(); await nap(400);
   document.querySelectorAll('.joint')[1].click(); await nap(400); kind('Click'); await nap(300); await rest();
+  for (const [t, n] of [[1.5, 'Slide'], [7, 'Flash']]) { await go(t); $('#cut').click(); await nap(500); $('#unpick').click(); await nap(400); $('#cross-tool').click(); await nap(400); kind(n); await nap(300); await rest(); }
   const loud = $('#loud-voice'); loud.value = 150; for (const e of ['input', 'change']) loud.dispatchEvent(new Event(e)); await nap(600);
   $('[data-tab=style]').click(); await nap(300); $('#sfx').click(); await nap(1500);
   $('[data-tab=cut]').click(); await nap(800); say(pieces() + ' ' + $('#total').textContent); await go(13); await shot('photo');
