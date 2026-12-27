@@ -17,7 +17,7 @@ jobs:
       - name: IPA
         shell: bash
         run: |
-          { bash ios/build.sh iphoneos "$PWD/Payload" && codesign -dv Payload/CapNhanh.app && zip -qry out/CapNhanh.ipa Payload; } 2>&1 | grep -v "^ *[|~^0-9 ]*$" | tee -a out/build.log
+          { bash ios/build.sh iphoneos "$PWD/Payload" && ls Payload/CapNhanh.app/Frameworks/whisper.framework && codesign -dv Payload/CapNhanh.app && zip -qry out/CapNhanh.ipa Payload; } 2>&1 | grep -v "^ *[|~^0-9 ]*$" | tee -a out/build.log
       - name: Try it
         shell: bash
         timeout-minutes: 18

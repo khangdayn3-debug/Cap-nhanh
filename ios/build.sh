@@ -10,7 +10,7 @@ cp blank.mov Info.plist "$app/"
 if [ "${3:-}" = try ]; then flags=(-D PROBE); cat try/walk.js try/probe.js > "$app/probe.js"; cp try/sample.mp4 try/photo.png try/transcribe.json "$app/"; fi
 engine=$(find ../engine -name whisper.framework -path '*/ios-arm64*' | grep "$part" | { [ $part = arm64 ] && grep -v simulator || cat; } | head -1)
 mkdir -p "$app/Frameworks"; cp -R "$engine" "$app/Frameworks/"; rm -rf "$app/Frameworks/whisper.framework/"{Headers,Modules}
-xcrun -sdk "$sdk" swiftc -O -swift-version 5 -target "$target" ${flags[@]+"${flags[@]}"} -F "$(dirname "$engine")" -Xlinker -rpath -Xlinker @executable_path/Frameworks ./*.swift -o "$app/CapNhanh"
+xcrun -sdk "$sdk" swiftc -O -swift-version 5 -target "$target" ${flags[@]+"${flags[@]}"} -F "$(dirname "$engine")" -framework whisper -Xlinker -rpath -Xlinker @executable_path/Frameworks ./*.swift -o "$app/CapNhanh"
 xcrun actool Assets.xcassets --compile "$app" --platform "$sdk" --minimum-deployment-target 17.0 --app-icon AppIcon --output-partial-info-plist icon.plist > /dev/null
 /usr/libexec/PlistBuddy -c 'Merge icon.plist' -c "Add :CFBundleSupportedPlatforms array" -c "Add :CFBundleSupportedPlatforms:0 string $platform" \
   -c "Add :DTPlatformName string $sdk" -c "Add :DTSDKName string $sdk$(xcrun -sdk "$sdk" --show-sdk-version)" "$app/Info.plist"
