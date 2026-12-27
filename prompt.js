@@ -56,14 +56,24 @@ EXAMPLE
 6 | một năm
 7 | mười lần`;
 
+// For a small model (the iPhone's own) that answers the list above in no form we can read: one screen, one question.
+const ONE = 'You get one line of a video caption. Reply with the 1 to 3 consecutive words of it that matter most, copied exactly. Nothing else.';
+
 /** Plans a transcript with ask(system, text). Returns { text }: one screen per line, [emphasis] in brackets. */
 export async function direct(ask, text) {
   const screens = (await ask(SCREENS, text)).split('\n').map(s => s.trim()).filter(Boolean);
+  let marked = 0;
+  const mark = (i, answer) => {
+    const s = screens[i], phrase = answer.replace(/[*"'“”‘’[\]`]/g, '').replace(/[\s.,!?…:;]+$/, '').trim();
+    const at = phrase && s && !s.includes('[') ? s.toLowerCase().lastIndexOf(phrase.toLowerCase()) : -1; // the point of a phrase is usually at its end
+    if (at < 0) return;
+    screens[i] = `${s.slice(0, at)}[${s.slice(at, at + phrase.length)}]${s.slice(at + phrase.length)}`;
+    marked++;
+  };
   const answer = await ask(KEYS, screens.map((s, i) => `${i + 1}. ${s}`).join('\n'));
-  for (const [, n, phrase] of answer.matchAll(/^\s*(\d+)\s*\|\s*(.+?)\s*$/gm)) {
-    const s = screens[n - 1] || '', at = s.toLowerCase().lastIndexOf(phrase.toLowerCase()); // the point of a phrase is usually at its end
-    if (at >= 0) screens[n - 1] = `${s.slice(0, at)}[${s.slice(at, at + phrase.length)}]${s.slice(at + phrase.length)}`;
-  }
+  // "3 | phrase" is asked for; "3. phrase", "**3** | phrase" and "3 | the screen | phrase" come too
+  for (const [, n, rest] of answer.matchAll(/^\W*?(\d+)\**\s*[|.):–-]\s*(.+)$/gm)) mark(n - 1, rest.split('|').filter(p => p.trim()).at(-1) || '');
+  if (!marked) for (const [i, s] of screens.entries()) if (s.split(/\s+/).length > 2) mark(i, (await ask(ONE, s)).trim().split('\n')[0]);
   return { text: screens.join('\n') };
 }
 

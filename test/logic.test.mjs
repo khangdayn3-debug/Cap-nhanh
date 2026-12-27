@@ -1,3 +1,4 @@
+import { direct } from '../prompt.js';
 import assert from 'node:assert/strict';
 import { breakLines, makeCues, place, retime, drawCaption, dragged } from '../captions.js';
 import { applyPlan, tidy, planLocally, storyCues, stress } from '../story.js';
@@ -342,3 +343,9 @@ assert.ok(spots(e) === '0@0 p@4 8@7' && !e.free && e.main.length === 3, 'the mag
   for (const [kind, { look }] of Object.entries(KINDS)) for (const [x, side] of [[0, 'a'], [1, 'b']]) { const l = css(look(x)[side]); assert.ok(+l.opacity === 1 && /^translate\(-?0%,-?0%\) rotate\(-?0deg\) scale\(1\)$/.test(l.transform), kind + x + l.transform); } // begins and ends as the plain picture
 }
 console.log('ok');
+
+// however the model writes its choice, the emphasis is found
+for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1** | "Đi sai đường"', '1 | đi chậm là đi sai đường | đi sai đường', null]) {
+  const said = ['đi chậm là đi sai đường', keys ?? 'I cannot', 'đi sai đường'];
+  assert.equal((await direct(async () => said.shift(), 'x')).text, 'đi chậm là [đi sai đường]', 'choice written as ' + keys);
+}
