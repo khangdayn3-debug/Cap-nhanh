@@ -10,8 +10,8 @@
   <link rel="icon" href="/logo.png" />
   <link rel="apple-touch-icon" href="/logo.png" />
   <title>Cap Nhanh</title>
-  <script type="module" crossorigin src="/assets/index-Dd2d7cG6.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-DriqLN_6.css">
+  <script type="module" crossorigin src="/assets/index-uBaiINUt.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-CLxgTBBg.css">
 </head>
 <body>
   <input id="file" type="file" accept="video/*" hidden />
@@ -68,7 +68,8 @@
         <button id="play" aria-label="Phát">▶</button>
         <input id="seek" type="range" min="0" max="1" step="0.001" value="0" aria-label="Thời điểm" />
         <span id="clock"><span id="time">0:00</span><span id="total"></span></span>
-        <span id="fixes"><button id="magnet" aria-label="Tự hút các đoạn video khít vào nhau" aria-pressed="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h5v8a2 2 0 0 0 4 0V4h5v8a7 7 0 0 1-14 0zM5 8h5M14 8h5" /></svg></button>
+        <span id="fixes"><button id="unpick" aria-label="Bỏ chọn tất cả" disabled><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4H6a2 2 0 0 0-2 2v2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9l6 6M15 9l-6 6" /></svg></button>
+        <button id="magnet" aria-label="Tự hút các đoạn video khít vào nhau" aria-pressed="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h5v8a2 2 0 0 0 4 0V4h5v8a7 7 0 0 1-14 0zM5 8h5M14 8h5" /></svg></button>
         <button id="undo" aria-label="Hoàn tác" disabled><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button></span>
       </div>
       <div id="paint" hidden>
@@ -90,6 +91,7 @@
         <button id="add-fx" data-on="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.8 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800zM19 16v5M16.500 18.500h5"/></svg><span>Hiệu ứng</span></button>
         <button id="swap" data-on="piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg><span>Thay thế</span></button>
         <button id="loud" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4zM15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12"/></svg><span>Âm lượng</span></button>
+        <button id="fade" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18 9 7h6l6 11M7 18v-3M12 18v-7M17 18v-3"/></svg><span>Hòa nhạc</span></button>
         <button id="reword" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span>Sửa lời</span></button>
         <button id="ink-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"/></svg><span>Màu, font</span></button>
         <button id="hide-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></svg><span>Ẩn chữ</span></button>
@@ -98,6 +100,13 @@
         <button id="all-cues" data-on="cue"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="5" rx="1.500"/><rect x="3" y="14" width="18" height="5" rx="1.500"/></svg><span>Chọn hết</span></button>
         <button id="many" data-on="none piece cue mixed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 2 2 4-4M3 17l2 2 4-4M13 7h8M13 17h8"/></svg><span>Chọn nhiều</span></button>
         <button id="drop" data-on="piece cue mixed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Xóa</span></button>
+      </div>
+      <div id="fades" hidden>
+        <div><b>Hòa nhạc nền</b><button id="fades-done">Xong</button></div>
+        <label><span>Lớn dần</span><input id="fade-rise" type="range" min="0" max="10" step="0.5" /><output></output></label>
+        <label><span>Nhỏ dần</span><input id="fade-fall" type="range" min="0" max="10" step="0.5" /><output></output></label>
+        <label><span>Crossfade</span><input id="fade-blend" type="range" min="0" max="10" step="0.5" /><output></output></label>
+        <p id="fade-note"></p>
       </div>
       <div id="volume" hidden>
         <div><b>Âm lượng</b><button id="volume-done">Xong</button></div>
