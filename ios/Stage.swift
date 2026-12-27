@@ -23,9 +23,10 @@ final class Stage: UIView {
         _ = player.addPeriodicTimeObserver(forInterval: moment(0.25), queue: .main) { [weak self] _ in self?.tick() }
         player.publisher(for: \.timeControlStatus).receive(on: DispatchQueue.main).sink { [weak self] status in
             guard let self, going else { return }
-            if status == .playing { tick() } else if status == .paused { going = false; tell("stopped", now) }
+            if status == .playing { tick() } else if status == .paused, player.timeControlStatus == .paused { going = false; tell("stopped", now) }
         }.store(in: &watch)
         NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in self?.player.pause() }.store(in: &watch)
+        NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification).sink { [weak self] _ in self?.redraw() }.store(in: &watch)
     }
     required init?(coder: NSCoder) { nil }
 
@@ -35,7 +36,14 @@ final class Stage: UIView {
     /// Takes over an edit and shows it at t. Returns false when a later one took its place meanwhile.
     func load(_ plan: Plan, at t: Double, play: Bool) async throws -> Bool {
         turn += 1
-        let mine = turn, film = try await Film(plan, live: true, place: Shelf.place)
+        let mine = turn
+        func step(_ name: String) {
+            #if PROBE
+            note("load \(mine) at \(t) play \(play): \(name)")
+            #endif
+        }
+        step("begins")
+        let film = try await Film(plan, live: true, place: Shelf.place)
         guard mine == turn else { return false }
         if let shown = Compositor.shown { // stays in sight until the new film has its first picture
             let image = CIImage(cvPixelBuffer: shown, options: [.colorSpace: NSNull()])
@@ -47,15 +55,22 @@ final class Stage: UIView {
         going = false
         player.pause()
         player.replaceCurrentItem(with: item)
-        for await status in item.publisher(for: \.status).values {
-            if status == .failed { throw item.error ?? Trouble("Không phát được video này.") }
-            if status == .readyToPlay || mine != turn { break }
-        }
+        step("waits")
+        while item.status == .unknown, mine == turn { try await Task.sleep(for: .milliseconds(15)) } // asked, not listened to: a change told while nobody listens is lost
         guard mine == turn else { return false }
+        if item.status == .failed { throw item.error ?? Trouble("Không phát được video này.") }
+        step("ready")
         await player.seek(to: moment(t), toleranceBefore: .zero, toleranceAfter: .zero)
+        step("shown")
         guard mine == turn else { return false }
         if play { start() }
         return true
+    }
+    /// iOS lets no app use the graphics chip in the background, and what was drawn there is black: the picture on show is made once more.
+    private func redraw() {
+        guard !going, let item = player.currentItem, let looks = item.videoComposition?.mutableCopy() as? AVMutableVideoComposition else { return }
+        item.videoComposition = looks
+        seek(to: now)
     }
     private func start() { going = true; player.play() }
 

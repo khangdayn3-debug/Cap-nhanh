@@ -119,7 +119,6 @@ function fit() {
   const w = Math.round(width * k), h = Math.round(height * k), dpr = Math.min(2, devicePixelRatio || 1); // a third pixel is not seen in moving letters but more than doubles the work
   $('#frame').style.cssText = `width:${w}px;height:${h}px`;
   pose();
-  $('#editor').style.setProperty('--tall', height / width);
   overlay.width = w * dpr; overlay.height = h * dpr; rested = null;
   draw();
 }
