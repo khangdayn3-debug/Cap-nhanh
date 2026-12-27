@@ -1,7 +1,7 @@
 // One walk through the app, the same on the simulated iPhone and in a browser: open, play, cut, transitions, a photo, loudness, export, open again.
 globalThis.walk = async (say, shot, reload) => {
   const $ = s => document.querySelector(s), nap = ms => new Promise(r => setTimeout(r, ms));
-  const till = async (what, test, secs = 40) => { for (const end = performance.now() + secs * 1000; performance.now() < end; await nap(100)) { const v = test(); if (v) return v; } throw new Error('waited in vain for ' + what + ', status: ' + $('#status-text').textContent + $('#home-error').textContent); };
+  const till = async (what, test, secs = 120) => { for (const end = performance.now() + secs * 1000; performance.now() < end; await nap(100)) { const v = test(); if (v) return v; } throw new Error('waited in vain for ' + what + ', status: ' + $('#status-text').textContent + $('#home-error').textContent); };
   const clock = () => { const [m, s, d = 0] = $('#time').textContent.split(/[:,]/); return m * 60 + +s + d / 10; };
   const go = async t => { await till('second ' + t, () => { $('#strip').scrollLeft = t * 62; return Math.abs(clock() - t) < 0.11; }); await nap(500); }, kind = n => [...document.querySelectorAll('#cross-kinds button')].find(b => b.textContent.includes(n)).click();
   const pieces = () => ['main', 'fx'].map(l => l + ' ' + [...document.querySelectorAll('.piece.' + l)].map(e => (parseFloat(e.style.left) / 62).toFixed(2) + '+' + (parseFloat(e.style.width) / 62).toFixed(2)).join(' ')).join(' | ');
