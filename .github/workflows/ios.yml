@@ -1,3 +1,4 @@
+# With [paint] in the message of the commit only the colours, the cut-out and the tracking are tried, in two minutes.
 # Builds CapNhanh.ipa on a Mac of GitHub, walks through the app on a simulated iPhone and leaves all of it on the branch ios-out.
 name: iOS
 on: { push: { branches: [ios] } }
@@ -26,11 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Page
+        if: ${{ !contains(github.event.head_commit.message, '[paint]') }}
         shell: bash
         run: mkdir -p out && { npm ci --no-audit --no-fund && npm run build; } 2>&1 | tail -5 | tee out/build.log
       - name: Engine
+        if: ${{ !contains(github.event.head_commit.message, '[paint]') }}
         run: bash ios/engine.sh engine
       - name: Check # mistakes in the Swift files show before anything that takes long
+        if: ${{ !contains(github.event.head_commit.message, '[paint]') }}
         shell: bash
         run: |
           engine=$(dirname "$(find engine -name whisper.framework -path '*/ios-arm64*' | grep -v simulator | head -1)")
@@ -39,6 +43,7 @@ jobs:
         with: { name: matte, path: matte }
       - run: xcrun coremlcompiler compile matte/Matte.mlpackage matte && rm -r matte/Matte.mlpackage && du -sh matte/* | tee -a out/build.log
       - name: IPA
+        if: ${{ !contains(github.event.head_commit.message, '[paint]') }}
         shell: bash
         run: |
           { bash ios/build.sh iphoneos "$PWD/Payload" && ls Payload/CapNhanh.app/Frameworks/whisper.framework && codesign -dv Payload/CapNhanh.app && zip -qry out/CapNhanh.ipa Payload; } 2>&1 | grep -v "^ *[|~^0-9 ]*$" | tee -a out/build.log
@@ -47,8 +52,9 @@ jobs:
         timeout-minutes: 8
         continue-on-error: true
         run: |
-          { node ios/try/paint/plans.mjs > plans.json && swiftc -O -swift-version 5 ios/{Look,Film,Log,Matte,Track}.swift ios/try/paint/main.swift -o paint && cp -R matte/Matte.mlmodelc ios/blank.mov . && ./paint plans.json ios/try/photo.png out; } 2>&1 | grep -v "warning:\|^ *[0-9]* |\|^\[#" | tail -120 | tee out/paint.log || true
+          mkdir -p out; { node ios/try/paint/plans.mjs > plans.json && swiftc -O -swift-version 5 ios/{Look,Film,Log,Matte,Track}.swift ios/try/paint/main.swift -o paint && cp -R matte/Matte.mlmodelc ios/blank.mov . && ./paint plans.json ios/try/photo.png out; } 2>&1 | grep -v "warning:\|note:\|^ *[0-9]* |\|^\[#\|^ *$" | tail -120 | tee out/paint.log || true
       - name: Try it
+        if: ${{ !contains(github.event.head_commit.message, '[paint]') }}
         shell: bash
         timeout-minutes: 18
         run: |

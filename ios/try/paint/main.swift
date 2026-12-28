@@ -69,10 +69,11 @@ func plan(_ w: Int = 1080, _ h: Int = 1920, grade: String = "null") throws -> Pl
 }
 /// The values of a row of a finished file, and how many different ones the slow ramp has.
 func rowOf(_ url: URL) async throws -> (steps: [Double], shades: Int) {
-    let track = try await AVURLAsset(url: url).loadTracks(withMediaType: .video)[0], reader = try AVAssetReader(asset: track.asset!), out = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange])
+    let asset = AVURLAsset(url: url), track = try await asset.loadTracks(withMediaType: .video)[0], reader = try AVAssetReader(asset: asset), out = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange])
     reader.add(out); reader.startReading()
     for _ in 0..<5 { _ = out.copyNextSampleBuffer() }
-    let b = out.copyNextSampleBuffer()!.imageBuffer!; CVPixelBufferLockBaseAddress(b, .readOnly); defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
+    guard let b = out.copyNextSampleBuffer()?.imageBuffer else { throw reader.error ?? Trouble("no picture") }
+    CVPixelBufferLockBaseAddress(b, .readOnly); defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
     let y = CVPixelBufferGetBaseAddressOfPlane(b, 0)!.assumingMemoryBound(to: UInt16.self), r = CVPixelBufferGetBytesPerRowOfPlane(b, 0) / 2
     return ((0..<10).map { (Double(y[480 * r + $0 * 108 + 54] >> 6) - 64) / 876 }, Set((0..<1080).map { y[1440 * r + $0] >> 6 }).count)
 }
