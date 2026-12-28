@@ -370,6 +370,7 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
   assert.ok(gain([0.45, 0.5, 0.55]) > gain([0.1, 0.4, 0.9]) && gain([0.45, 0.5, 0.55]) > gain([0.8, 0.6, 0.5]), 'vibrance: pale colours most, skin less');
   const red = { rgb: [0.8, 0.1, 0.1] };
   assert.ok(match(red.rgb, red) === 1 && match([0.45, 0.06, 0.06], red) > 0.9 && match([0.1, 0.2, 0.8], red) === 0 && match([0.5, 0.5, 0.5], red) === 0, 'a picked colour with its shadows, no other');
+  assert.ok(match([0.88, 0.68, 0.58], { rgb: [0.67, 0.63, 0.65] }) < 0.1, 'a picked grey is not skin');
   assert.ok(skin([0.88, 0.68, 0.58]) > 0.9 && skin([0.42, 0.27, 0.2]) > 0.9 && skin([0.2, 0.4, 0.8]) === 0 && skin([0.9, 0.05, 0.05]) === 0 && skin([0.95, 0.95, 0.95]) < 0.6, 'skin of light and dark tone');
   assert.deepEqual(inTable({ glow: 5, glowSize: 3, blur: 1, bright: 2, lut: 'a', part: 'back' }), { bright: 2, lut: 'a' });
   assert.ok(changes({ glow: 5 }) && placed({ glow: 50 }).glowSize === 0.4 && !changes({ part: 'back' }) && limited({ part: 'back' }), 'a place alone changes nothing');

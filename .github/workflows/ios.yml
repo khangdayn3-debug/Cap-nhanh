@@ -18,6 +18,10 @@ jobs:
         shell: bash
         run: |
           { bash ios/build.sh iphoneos "$PWD/Payload" && ls Payload/CapNhanh.app/Frameworks/whisper.framework && codesign -dv Payload/CapNhanh.app && zip -qry out/CapNhanh.ipa Payload; } 2>&1 | grep -v "^ *[|~^0-9 ]*$" | tee -a out/build.log
+      - name: Paint
+        shell: bash
+        run: |
+          { node ios/try/paint/plans.mjs > plans.json && swiftc -O -swift-version 5 ios/Look.swift ios/Film.swift ios/try/paint/main.swift -o paint && ./paint plans.json ios/try/photo.png out/paint.png out/face.png; } 2>&1 | tail -40 | tee out/paint.log || true
       - name: Try it
         shell: bash
         timeout-minutes: 18

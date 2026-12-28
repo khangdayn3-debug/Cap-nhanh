@@ -151,7 +151,7 @@ final class Painter {
                     out.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: g, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: b, w: 0)])
                         .transformed(by: CGAffineTransform(translationX: W / 2, y: H / 2).scaledBy(x: size, y: size).translatedBy(x: -W / 2, y: -H / 2)).cropped(to: full)
                 }
-                out = [only(0, 1, 0, 1 + 0.011 * k), only(0, 0, 1, 1)].reduce(only(1, 0, 0, 1 + 0.022 * k)) { $1.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: $0]) }
+                out = [only(0, 1, 0, 1 + 0.007 * k), only(0, 0, 1, 1)].reduce(only(1, 0, 0, 1 + 0.014 * k)) { $1.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: $0]) }
             }
             if let k = s.vignette {
                 let edge = CIFilter.radialGradient(), far = Float(hypot(W, H) / 2)

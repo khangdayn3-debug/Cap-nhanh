@@ -37,7 +37,7 @@ const fades = (x, from, to) => { const t = clamp((x - from) / (to - from)); retu
 /** How much a colour is like the one that was picked, 0 to 1. Its tint counts far more than its light, so that folds and shadows belong to it. */
 export function match([r, g, b], { rgb, wide = 30, soft = 40 }) {
   const place = (r, g, b) => { const y = luma(r, g, b); return [(r - y) / (y + 0.1), (b - y) / (y + 0.1), y]; };
-  const p = place(r, g, b), q = place(...rgb), far = Math.hypot(p[0] - q[0], p[1] - q[1], (p[2] - q[2]) * 0.3), near = 0.03 + wide / 100 * 1.2;
+  const p = place(r, g, b), q = place(...rgb), far = Math.hypot(p[0] - q[0], p[1] - q[1], (p[2] - q[2]) * 0.3), near = 0.03 + wide / 100 * (0.3 + 0.9 * Math.min(1, Math.hypot(q[0], q[1]) * 1.5)); // greys lie closer together than bright colours
   return fades(far, near, near * (1.05 + soft / 100));
 }
 /** Whether a colour can be that of skin, 0 to 1: people of every tone lie close together once the light is left out. */
