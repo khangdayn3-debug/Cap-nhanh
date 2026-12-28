@@ -1,0 +1,64 @@
+# Cap Nhanh
+
+App iPhone làm phụ đề và dựng video dọc. Người dùng nói tiếng Việt: trả lời bằng tiếng Việt, ngắn gọn. Chữ trong app là tiếng Việt, comment trong code là tiếng Anh.
+
+Thư mục này là code thật. `C:\autocap` là bản web cũ, chỉ dùng để chứa các file IPA đã giao (`C:\autocap\ios\`), không sửa code ở đó.
+
+## Cấu trúc
+
+App là một trang web (JavaScript thuần + Vite, không framework) chạy trong WKWebView, bên dưới là phần Swift lo video và âm thanh.
+
+- Trang gọi Swift bằng `call('tên', {...})` trong `lib/core.js`; danh sách lệnh nằm ở `ios/Core.swift`. Chạy trong trình duyệt thì `native` là `false`.
+- `main.js`, `index.html`, `style.css`: giao diện và nối các phần lại.
+- `timeline.js`: dữ liệu dựng (đoạn, lớp, nhạc), thuần dữ liệu. `strip.js`: timeline trên màn hình.
+- `captions.js`, `story.js`: vẽ phụ đề. `prompt.js`, `gemini.js`, `ios/Brain.swift`: chia câu, chọn từ nhấn.
+- `color.js`: toán màu. `grade.js`: bảng Chỉnh màu và kế hoạch màu gửi sang Swift. `presets.js`: preset.
+- `film.js`: gửi kế hoạch cho app iPhone. `player.js`, `render.js`: xem trước và xuất video trong trình duyệt.
+- `ios/Film.swift`: AVFoundation, xem trước và xuất. `ios/Look.swift`: vẽ từng khung hình bằng Core Image. `ios/Log.swift`: Apple Log và HLG. `ios/Matte.swift`: tách người. `ios/Track.swift`: bám theo vật. `ios/Stage.swift`: khung xem trước.
+- `worker.js`, `wrangler.jsonc`: bản web trên Cloudflare.
+
+Dễ nhầm:
+- Chỉnh màu chỉ có trong app iPhone, trình duyệt ẩn nút này. Muốn xem bảng màu trong trình duyệt thì gọi `document.querySelector('#grade-tool').click()`.
+- Chiều cao tính từ trên xuống ở trang, từ dưới lên trong Core Image.
+- Ghép hình dùng giá trị màu nguyên bản (working colour space là `NSNull`), đừng thêm chuyển đổi màu.
+- Trong `ios/`, các file `*.swift` nằm ngay thư mục này được biên dịch chung vào app; thêm file mới không cần khai báo. Riêng bước Paint trong `.github/workflows/ios.yml` liệt kê file bằng tay.
+- File trong repo lẫn cả CRLF và LF, giữ nguyên kiểu xuống dòng khi sửa.
+
+## Chạy và kiểm tra
+
+```
+npm ci
+npm test
+npm run build
+npm run dev
+```
+
+Swift không biên dịch được trên Windows, chỉ biên dịch trên máy Mac của GitHub Actions. Xem kỹ dấu ngoặc trước khi đẩy.
+
+## Build IPA
+
+1. `npm test` và `npm run build` phải qua, rồi commit.
+2. `git push origin HEAD:ios`. Chỉ đẩy lên nhánh `ios`, không đẩy lên `main` trên GitHub. Push cần tài khoản GitHub có quyền ghi vào repo.
+3. `.github/workflows/ios.yml` build, chạy thử trên iPhone giả lập rồi ghi đè kết quả lên nhánh `ios-out`. Tên commit ở đó là `Build of <sha>: <trạng thái>`; đúng `<sha>` vừa đẩy mới là bản mới.
+4. Lấy về: `git fetch origin ios-out`, `git show FETCH_HEAD:CapNhanh.ipa > ...` (dùng Git Bash, PowerShell 5.1 làm hỏng file nhị phân). Nếu IPA trên 90 MB thì nó được chia thành `CapNhanh.ipa.aa`, `.ab`…, nối lại bằng `cat`.
+5. IPA chưa ký; người dùng tự ký và cài bằng Sideloadly.
+
+Đọc trên `ios-out`:
+- `build.log`: tìm `error:`.
+- `probe.log`: phải có dòng `PROBE done`.
+- `paint.log`, `paint.png`, `face.png`, `edge.png`: hiệu ứng, màu log, tách người, bám theo.
+- Trạng thái `failure` có thể là báo động giả khi hai log trên đều ổn. Lỗi `think failed` trên iPhone giả lập là bình thường.
+
+Repo riêng tư nên mỗi lượt build trừ vào hạn mức GitHub Actions hằng tháng, và máy Mac tốn hơn Linux khoảng 10 lần. Gom thay đổi rồi đẩy một lần, đừng đẩy chỉ để thử hay chỉ vì sửa tài liệu.
+
+## Tình trạng ngày 28/12/2026
+
+- Bản chạy ổn gần nhất: commit `78a4781`, file `C:\autocap\ios\CapNhanh-2.1-glow.ipa`.
+- Commit `3dcb27a` và `7ff2b59` (Apple Log 10-bit, tách người bằng Robust Video Matting, bám theo, xoá nền, preset, nút Xoá lớp và Xem gốc) đã đẩy nhưng chưa có kết quả build. Phần Swift và `ios/matte.py` chưa từng được biên dịch hay chạy thử, có thể còn lỗi.
+- Robust Video Matting dùng giấy phép GPL-3.0: cần xem lại nếu phát hành app công khai.
+
+## Quy tắc
+
+- Thay đổi nhỏ nhất mà đủ việc, dùng lại hàm có sẵn, không thêm thư viện khi không cần.
+- Không commit video của người dùng, khoá API hay mật khẩu. Ảnh thử là `ios/try/photo.png`.
+- Logic mới thì thêm kiểm tra vào `test/logic.test.mjs`.
