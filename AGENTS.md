@@ -33,6 +33,8 @@ npm run build
 npm run dev
 ```
 
+Model tách người được chuyển đổi trên máy Linux (`ios/matte.sh`, `ios/matte.py`) rồi giữ trong cache.
+
 Swift không biên dịch được trên Windows, chỉ biên dịch trên máy Mac của GitHub Actions. Xem kỹ dấu ngoặc trước khi đẩy.
 
 ## Build IPA
@@ -51,10 +53,12 @@ Swift không biên dịch được trên Windows, chỉ biên dịch trên máy 
 
 Repo riêng tư nên mỗi lượt build trừ vào hạn mức GitHub Actions hằng tháng, và máy Mac tốn hơn Linux khoảng 10 lần. Gom thay đổi rồi đẩy một lần, đừng đẩy chỉ để thử hay chỉ vì sửa tài liệu.
 
+Chỉ cần thử màu, tách người và bám theo thì ghi `[paint]` trong tin nhắn commit: chạy khoảng 2 phút, không ra IPA. Nếu lượt build bị huỷ sau 15 phút với lỗi `not acquired by Runner` thì GitHub đang thiếu máy Mac, chạy lại sau.
+
 ## Tình trạng ngày 28/12/2026
 
-- Bản chạy ổn gần nhất: commit `78a4781`, file `C:\autocap\ios\CapNhanh-2.1-glow.ipa`.
-- Commit `3dcb27a` và `7ff2b59` (Apple Log 10-bit, tách người bằng Robust Video Matting, bám theo, xoá nền, preset, nút Xoá lớp và Xem gốc) đã đẩy nhưng chưa có kết quả build. Phần Swift và `ios/matte.py` chưa từng được biên dịch hay chạy thử, có thể còn lỗi.
+- Bản mới nhất: code app ở commit `b0c144c`, file `C:\autocap\ios\CapNhanh-2.2.ipa`. Đã qua các bài thử trên GitHub, chưa thử trên iPhone thật.
+- Bản trước: commit `78a4781`, file `C:\autocap\ios\CapNhanh-2.1-glow.ipa`.
 - Robust Video Matting dùng giấy phép GPL-3.0: cần xem lại nếu phát hành app công khai.
 
 ## Quy tắc
