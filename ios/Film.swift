@@ -9,12 +9,13 @@ struct Trouble: LocalizedError {
 }
 
 func moment(_ secs: Double) -> CMTime { CMTime(seconds: secs, preferredTimescale: 240_000) }
-let ink = CIContext(options: [.workingColorSpace: NSNull(), .cacheIntermediates: false]) // colours are mixed as they are stored, like on the page's canvas
+let ink = CIContext(options: [.workingColorSpace: NSNull(), .workingFormat: CIFormat.RGBAh, .cacheIntermediates: false]) // colours are mixed as they are stored, like on the page's canvas
 
 /// A file, opened once and used by every film.
 final class Source {
     let asset: AVURLAsset, video: AVAssetTrack?, audio: AVAssetTrack?
     let turn: CGAffineTransform, size: CGSize, rate: Double, seen: CMTimeRange, heard: CMTimeRange, duration: Double
+    let code: Code, deep: Bool // how its colours are stored, and whether in more than 8 bits
 
     @MainActor private static var known: [URL: Source] = [:]
     @MainActor static func of(_ url: URL) async throws -> Source {
@@ -34,7 +35,13 @@ final class Source {
             let (natural, transform, fps, range) = try await video.load(.naturalSize, .preferredTransform, .nominalFrameRate, .timeRange)
             let box = CGRect(origin: .zero, size: natural).applying(transform)
             size = CGSize(width: abs(box.width).rounded(), height: abs(box.height).rounded()); turn = transform; rate = Double(fps); seen = range
-        } else { size = .zero; turn = .identity; rate = 0; seen = .zero }
+            let format = try await video.load(.formatDescriptions).first, about = format.flatMap { CMFormatDescriptionGetExtensions($0) as? [String: Any] } ?? [:]
+            let transfer = about[kCVImageBufferTransferFunctionKey as String] as? String, wide = about[kCVImageBufferColorPrimariesKey as String] as? String == kCVImageBufferColorPrimaries_ITU_R_2020 as String
+            let hdr = transfer == kCVImageBufferTransferFunction_ITU_R_2100_HLG as String || transfer == kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String
+            // shortcut: Apple Log 2 of the iPhone 17 Pro is taken for Apple Log, whose curve it shares; its wider colours come out a little pale
+            code = about["LogTransferFunction"] != nil || wide && transfer == nil ? .log : hdr ? .hlg : .plain
+            deep = code != .plain || (about[kCMFormatDescriptionExtension_BitsPerComponent as String] as? Int ?? 8) > 8
+        } else { code = .plain; deep = false;  size = .zero; turn = .identity; rate = 0; seen = .zero }
         heard = try await audio?.load(.timeRange) ?? .zero
     }
 
@@ -52,17 +59,20 @@ final class Source {
 final class Stretch: NSObject, AVVideoCompositionInstructionProtocol {
     let timeRange: CMTimeRange, enablePostProcessing = false, containsTweening = true, passthroughTrackID = kCMPersistentTrackID_Invalid
     let requiredSourceTrackIDs: [NSValue]?
-    let shot: Int, track: CMPersistentTrackID?, turn: CGAffineTransform, painter: Painter, live: Bool
+    let shot: Int, track: CMPersistentTrackID?, turn: CGAffineTransform, painter: Painter, live: Bool, code: Code
 
-    init(_ range: CMTimeRange, shot: Int, track: CMPersistentTrackID?, turn: CGAffineTransform, painter: Painter, live: Bool) {
+    init(_ range: CMTimeRange, shot: Int, track: CMPersistentTrackID?, turn: CGAffineTransform, painter: Painter, live: Bool, code: Code) {
+        self.code = code
         timeRange = range; self.shot = shot; self.track = track; self.turn = turn; self.painter = painter; self.live = live
         requiredSourceTrackIDs = track.map { [NSNumber(value: $0)] } ?? []
     }
 }
 
-final class Compositor: NSObject, AVVideoCompositing {
-    private static let kind: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferMetalCompatibilityKey as String: true]
-    let sourcePixelBufferAttributes: [String: Any]? = kind, requiredPixelBufferAttributesForRenderContext: [String: Any] = kind
+class Compositor: NSObject, AVVideoCompositing {
+    class var takes: [OSType] { [kCVPixelFormatType_32BGRA] }
+    class var gives: OSType { kCVPixelFormatType_32BGRA }
+    var sourcePixelBufferAttributes: [String: Any]? { [kCVPixelBufferPixelFormatTypeKey as String: Self.takes, kCVPixelBufferMetalCompatibilityKey as String: true] }
+    var requiredPixelBufferAttributesForRenderContext: [String: Any] { [kCVPixelBufferPixelFormatTypeKey as String: Self.gives, kCVPixelBufferMetalCompatibilityKey as String: true] }
     private let queue = DispatchQueue(label: "film", qos: .userInteractive)
     private static let lock = NSLock()
     private static var last: CVPixelBuffer?
@@ -75,12 +85,24 @@ final class Compositor: NSObject, AVVideoCompositing {
         queue.async { autoreleasepool {
             guard let s = request.videoCompositionInstruction as? Stretch, let out = request.renderContext.newPixelBuffer() else { return request.finish(with: Trouble("Không dựng được khung hình.")) }
             let picture = s.track.flatMap { request.sourceFrame(byTrackID: $0) }.map { upright(CIImage(cvPixelBuffer: $0, options: [.colorSpace: NSNull()]), s.turn) }
-            let image = s.painter.frame(request.compositionTime.seconds, shot: s.shot, picture: picture)
+            let image = s.painter.frame(request.compositionTime.seconds, shot: s.shot, picture: picture, code: s.code)
+            for (key, value) in [(kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2), (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2), (kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2)] { CVBufferSetAttachment(out, key, value, .shouldPropagate) }
             ink.render(image, to: out, bounds: CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(out), height: CVPixelBufferGetHeight(out)), colorSpace: nil)
             if s.live { Compositor.shown = out }
             request.finish(withComposedVideoFrame: out)
         } }
     }
+}
+
+/// For recordings of 10 bits: they stay so from the file to the finished video, or skies and walls break into bands. HDR comes as iOS turns it into ordinary colours.
+class Deep: Compositor {
+    override class var takes: [OSType] { [kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange] }
+    override class var gives: OSType { kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange }
+}
+/// Where there is log, which iOS does not know how to turn: every picture comes as it is stored, see Log.
+final class Raw: Deep {
+    @objc var supportsWideColorSourceFrames: Bool { true }
+    @objc var supportsHDRSourceFrames: Bool { true }
 }
 
 /// Turns a stored picture the way the phone was held. The track tells it with heights from the top, Core Image counts from the bottom.
@@ -92,11 +114,15 @@ func upright(_ image: CIImage, _ t: CGAffineTransform) -> CIImage {
 
 struct Film {
     let scene = AVMutableComposition(), looks = AVMutableVideoComposition(), mix = AVMutableAudioMix()
-    let painter: Painter
+    let painter: Painter, deep: Bool
 
     /// `live`: for the preview. Files are found by `place`.
     @MainActor init(_ plan: Plan, live: Bool, place: (String) throws -> URL) async throws {
-        self.painter = Painter(plan)
+        self.painter = Painter(plan, live: live)
+        var sources: [Source] = []
+        for s in plan.shots where s.still != true && s.gap != true { if let path = s.path { sources.append(try await Source.of(place(path))) } }
+        deep = sources.contains { $0.deep }
+        let raw = sources.contains { $0.code == .log }
         let painter = self.painter, end = moment(plan.length)
         guard plan.length > 0, !plan.shots.isEmpty else { throw Trouble("Timeline đang trống.") }
 
@@ -112,7 +138,7 @@ struct Film {
         for (i, s) in plan.shots.enumerated() {
             let from = i == 0 ? .zero : moment(s.start), to = i + 1 < plan.shots.count ? moment(plan.shots[i + 1].start) : end
             guard to > from else { continue }
-            var id: CMPersistentTrackID?, turn = CGAffineTransform.identity
+            var id: CMPersistentTrackID?, turn = CGAffineTransform.identity, code = Code.plain
             if s.still == true, let path = s.path {
                 guard let image = CIImage(contentsOf: try place(path), options: [.applyOrientationProperty: true, .colorSpace: NSNull()]) else { throw Trouble("Không đọc được một ảnh trong timeline.") }
                 painter.stills[i] = image
@@ -123,14 +149,14 @@ struct Film {
                 if !wanted.isEmpty {
                     if tracks[i % 2] == nil { tracks[i % 2] = scene.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) }
                     try tracks[i % 2]!.insertTimeRange(wanted, of: video, at: from + (wanted.start - moment(s.from)))
-                    id = tracks[i % 2]!.trackID; turn = source.turn
+                    id = tracks[i % 2]!.trackID; turn = source.turn; if raw { code = source.code }
                 }
             }
-            stretches.append(Stretch(CMTimeRange(start: from, end: to), shot: i, track: id, turn: turn, painter: painter, live: live))
+            stretches.append(Stretch(CMTimeRange(start: from, end: to), shot: i, track: id, turn: turn, painter: painter, live: live, code: code))
         }
 
         let rate = max(24, min(60, (try await Source.of(place(plan.main)).rate).rounded()))
-        looks.customVideoCompositorClass = Compositor.self
+        looks.customVideoCompositorClass = raw ? Raw.self : deep ? Deep.self : Compositor.self
         looks.instructions = stretches
         looks.renderSize = CGSize(width: plan.width, height: plan.height)
         looks.frameDuration = CMTime(value: 1, timescale: CMTimeScale(rate))
@@ -176,7 +202,7 @@ struct Film {
 
     /// Writes the film into a file.
     @MainActor func export(to url: URL, begun: (AVAssetExportSession) -> Void) async throws {
-        guard let job = AVAssetExportSession(asset: scene, presetName: AVAssetExportPresetHighestQuality) else { throw Trouble("iPhone không xuất được video này.") }
+        guard let job = AVAssetExportSession(asset: scene, presetName: deep ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHighestQuality) else { throw Trouble("iPhone không xuất được video này.") }
         try? FileManager.default.removeItem(at: url)
         job.outputURL = url; job.outputFileType = .mp4; job.shouldOptimizeForNetworkUse = true
         job.videoComposition = looks; job.audioMix = mix

@@ -19,6 +19,7 @@ import * as projects from './projects.js';
 import { loadMatte, cutout, findHeads, headBetween, STEP } from './matte.js';
 import * as T from './timeline.js';
 import { makeGrade, gradePlan } from './grade.js';
+import * as presets from './presets.js';
 import { makePlayer } from './player.js';
 import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn } from './film.js';
 import { native, named, Held, call, on as notice } from './lib/core.js';
@@ -221,7 +222,7 @@ function replay() {
   recolor();
 }
 /** Sends the colours to the iPhone app; the film stays as it is. */
-function recolor() { if (native) player.grade(gradePlan(edit, grade?.shown())); }
+function recolor(quick) { if (native) player.grade(gradePlan(edit, grade?.shown(), quick)); }
 $('#play').onclick = () => { until = Infinity; player.paused ? player.play() : player.pause(); };
 $('#seek').oninput = e => player.seek(e.target.value * player.length);
 
@@ -248,9 +249,48 @@ const LAYOUTS = [{ name: 'Hai dòng' }, { name: 'Một dòng', single: true }, {
 const nextLayout = () => { const all = mark => chosenCues().every(c => c.words[0][mark]); return !chosenCues().length ? 1 : all('upright') ? 0 : all('single') ? 2 : 1; };
 const chosenCues = () => cutting() ? strip.cues.map(i => cues[i]).filter(Boolean) : [];
 grade = makeGrade({
-  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, redraw: draw, bare: on => on ? player.grade({ side: 2, cubes: {}, spans: [] }) : recolor(), taste: (x, y) => player.taste(x, y), choose: s => strip.choose(s), fail: text => status(text, { error: true }),
+  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, redraw: draw, bare: on => on ? player.grade({ side: 2, cubes: {}, spans: [] }) : recolor(), taste: (x, y) => player.taste(x, y), follow: (...a) => player.follow(...a), log: () => !!info?.log, choose: s => strip.choose(s), fail: text => status(text, { error: true }),
   commit() { keep(); recolor(); $('#export').disabled = !ready() || !!job; strip.draw(); }
 });
+/* Presets: all adjustments of one video for the next ones. */
+function listPresets(note = '') {
+  const list = presets.all(), names = Object.keys(list);
+  $('#preset-note').textContent = note || (names.length ? '' : 'Chưa có preset nào. Chỉnh xong một video thì bấm Lưu preset, lần sau chỉ cần bấm Áp dụng.');
+  $('#preset-list').replaceChildren(...names.map(name => {
+    const row = document.createElement('div'), label = Object.assign(document.createElement('span'), { textContent: name });
+    const button = (text, className, fn) => Object.assign(document.createElement('button'), { textContent: text, className, ariaLabel: `${text} ${name}`, onclick: fn });
+    row.append(label, button('Áp dụng', 'use', () => { $('#presets').close(); wearPreset(name); }),
+      button('Xoá', '', () => { if (!confirm(`Xoá preset “${name}”?`)) return; const left = presets.all(); delete left[name]; presets.store(left); listPresets(); }));
+    return row;
+  }));
+}
+document.querySelectorAll('[data-presets]').forEach(b => { b.onclick = () => { player.pause(); listPresets(); $('#presets').showModal(); }; });
+$('#presets-close').onclick = () => $('#presets').close();
+$('#preset-keep').onclick = () => {
+  const name = prompt('Đặt tên cho preset này')?.trim(), list = presets.all();
+  if (!name || list[name] && !confirm(`Đã có preset “${name}”. Ghi đè?`)) return;
+  try { presets.store({ ...list, [name]: presets.make(edit, style, media => BELLS[media] ? media : project.media[media]?.sound) }); listPresets(`Đã lưu “${name}”.`); } catch { listPresets('Không lưu được preset trên máy này.'); }
+};
+function wearPreset(name) {
+  const preset = presets.all()[name], { look, music } = preset;
+  leave();
+  if (look.shape !== style.shape) heads = null;
+  strip.choose(null); picked.clear();
+  Object.assign(style, defaults(), renew(look));
+  presets.wear(edit, preset);
+  dial(); fit(); replay(); restyle(); dialLoud(); grade.show();
+  const done = () => status(`Đã áp dụng preset “${name}”.`);
+  if (!music || edit.music.length) { save(); return done(); }
+  bring(async live => {
+    await fetchKit(music.sound);
+    live();
+    const media = mediaFor(music.sound);
+    if (!media) throw new Error('nhạc của preset không còn trong thư viện.');
+    const long = BELLS[music.sound]?.long ?? project.media[media].duration, { rise, fall, vol } = music;
+    change(edit => T.lay(edit, 'music', 0, { media, from: 0, to: Math.min(long, player.length), vol, ...(rise && { rise }), ...(fall && { fall }) }, player.length));
+    done();
+  }, 'Đã áp dụng preset nhưng không thêm được nhạc: ');
+}
 /** Cuts at the line and throws away what is left of it, or right of it. */
 function shear(left) {
   const at = player.time, sel = strip.sel;
@@ -509,7 +549,7 @@ const ask = id => new Promise(answer => {
   sheet.onclose = () => answer(sheet.returnValue);
   sheet.showModal();
 });
-document.querySelectorAll('dialog button').forEach(b => { b.onclick = () => b.closest('dialog').close(b.value); });
+document.querySelectorAll('#where button').forEach(b => { b.onclick = () => b.closest('dialog').close(b.value); });
 let instead = null; // the piece the next picture takes the place of
 const pickPicture = sel => { instead = sel; player.pause(); if (native) fetchFile('any').then(f => f && addPicture(f), e => status('Không lấy được file: ' + e.message, { error: true })); else $('#picture-file').click(); };
 $('#add-picture').onclick = $('#plus').onclick = () => pickPicture(null);

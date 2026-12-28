@@ -4,14 +4,14 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
 import ImageIO
-import Vision
 
 struct Plan: Decodable {
     struct Enter: Decodable { let kind: String; let half: Double }
     struct Shot: Decodable { let start, end, from: Double; let path: String?; let still, gap: Bool?; let enter: Enter? }
     struct Sound: Decodable { let start, end, from, loud: Double; let rise, fall: Double?; let path: String }
     struct Move: Decodable { let start, from, to: Double }
-    let length: Double, main: String, width, height: Int
+    let length: Double, main: String
+    var width, height: Int
     let shots: [Shot], sounds: [Sound], moves: [Move]
     var screens: [Screen]?
     var grade: Grade?
@@ -19,12 +19,15 @@ struct Plan: Decodable {
 
 /** Colour adjustments (grade.js): tables of colours by name, and where each applies, in order. */
 struct Grade: Decodable {
-    struct Span: Decodable { 
+    struct Span: Decodable {
         let start, end: Double
         let cube: String?; let sharpen, clarity, vignette, grain, glow, glowSize, glowFrom, halation, mist, skin, blur, fringe: Double?; let glowTint: [Double]?
         let part: String?, window: Window?, key: String?, show: Bool? // where it applies
+        let ground: [Double]?, log: Develop? // the colour in place of the background; how log is developed, for the whole picture
     }
-    struct Window: Decodable { let shape: String; let x, y, w, h, turn, soft: Double; let out: Bool? }
+    struct Window: Decodable { let shape: String; let x, y, w, h, turn, soft: Double; let out: Bool?; let path: Path? }
+    struct Path: Decodable { let start, step: Double; let at: [Double]; let points: [[Double]] } // [x, y, size] of the window over time; `at`: where it was when this was found
+    struct Develop: Decodable { let mode: String?; let ev, warm, green, bite: Double? }
     let side: Int
     let cubes: [String: Data] // of colours; those of `key` and "skin" are white where the colour is meant
     let spans: [Span]
@@ -78,43 +81,60 @@ final class Painter {
     let plan: Plan
     var stills: [Int: CIImage] = [:] // photos, by shot
     private let W: Double, H: Double, full: CGRect
-    private var kept: (shot: Int, picture: CIImage)?
+    private var kept: (shot: Int, picture: CIImage, code: Code)?
     private var letters: (screen: Int, pictures: [String: CIImage]) = (-1, [:]) // only of the caption on show: all of them would fill the memory
-    private var plain: CIImage?, people: CIImage?? // the picture on show before any adjustment; who is in it, once somebody asked
-    private let search = VNGeneratePersonSegmentationRequest(), follow = VNSequenceRequestHandler()
+    private var plain: CIImage?, people: Matte.Cut??, moment = (t: 0.0, shot: 0) // the picture on show before any adjustment; who is in it, once somebody asked
+    private let matte: Matte
+    /// Whether the person was cut out in a hurry.
+    var rough: Bool { matte.rough }
 
     private let lock = NSLock()
     private var colors: Grade?
     /// Set from the page while the film plays, read where the frames are made.
     var grade: Grade? { get { lock.withLock { colors } } set { lock.withLock { colors = newValue } } }
 
-    init(_ plan: Plan) {
+    init(_ plan: Plan, live: Bool = false) {
         self.plan = plan
         colors = plan.grade
         W = Double(plan.width); H = Double(plan.height)
         full = CGRect(x: 0, y: 0, width: plan.width, height: plan.height)
-        search.qualityLevel = .balanced
-        search.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        matte = Matte(width: W, height: H, live: live)
     }
 
     /// The whole frame at t. `picture`: what the file of shot i shows then.
-    func frame(_ t: Double, shot i: Int, picture: CIImage?) -> CIImage {
-        if let picture { kept = (i, picture) }
+    func frame(_ t: Double, shot i: Int, picture: CIImage?, code: Code = .plain) -> CIImage {
+        if let picture { kept = (i, picture, code) }
         let now = stills[i] ?? picture ?? (kept?.shot == i ? kept?.picture : nil) // a file whose picture ends before its sound: the last one stays
         let zoom = zoom(t), black = CIImage(color: .black).cropped(to: full)
         var out = black
         if let now {
-            out = filled(now, zoom).composited(over: black)
+            let (mode, dials) = developing(t), code = stills[i] != nil || mode == "off" ? Code.plain : mode == "on" ? .log : kept?.code ?? .plain
+            out = Log.developed(filled(now, zoom), code, dials).composited(over: black)
             if let (kind, x, secs) = crossing(i, t) { out = crossed(out, kind, x, secs) }
         }
-        lock.withLock { plain = out }; people = nil
+        lock.withLock { plain = out }; people = nil; moment = (t, i)
         return captions(t, over: graded(t, out)) // captions keep their own colours
+    }
+
+    private func developing(_ t: Double) -> (String?, Log.Dials) {
+        var mode: String?, d = Log.Dials()
+        for s in grade?.spans ?? [] where t >= s.start && t < s.end { if let l = s.log { mode = l.mode ?? mode; d.ev += l.ev ?? 0; d.warm += l.warm ?? 0; d.green += l.green ?? 0; d.bite += l.bite ?? 0 } }
+        d.bite = max(-1, min(1, d.bite))
+        return (mode, d)
     }
 
     private func graded(_ t: Double, _ picture: CIImage) -> CIImage {
         guard let grade else { return picture }
         var out = picture
         for s in grade.spans where t >= s.start && t < s.end {
+            if let c = s.ground, c.count == 3, let cut = cutout() {
+                var person = out
+                if let own = cut.person { // half-covered points have taken on the light of the background: there the model knows the person's own colour
+                    let sure = cut.mask.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 20, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 20, y: 0, z: 0, w: 0), "inputBVector": CIVector(x: 20, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: -19, y: -19, z: -19, w: 0)]).applyingFilter("CIColorClamp")
+                    person = out.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: own, kCIInputMaskImageKey: sure])
+                }
+                out = person.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: CIImage(color: CIColor(red: c[0], green: c[1], blue: c[2])).cropped(to: full), kCIInputMaskImageKey: cut.mask]).cropped(to: full)
+            }
             let before = out
             var place: CIImage? // where it applies, white on black; nil is everywhere
             func within(_ m: CIImage) { place = place.map { m.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? m }
@@ -122,7 +142,7 @@ final class Painter {
                 guard let person = someone() else { continue } // the phone cannot tell: better nothing than the wrong half
                 within(part == "back" ? turned(person) : person)
             }
-            if let w = s.window { within(shape(w)) }
+            if let w = s.window { within(shape(w, t)) }
             if let name = s.key, let table = grade.cubes[name] { within(soft(looked(before, table, grade.side), W / 400)) }
 
             if let k = s.skin, let table = grade.cubes["skin"] { out = smoothed(out, k, looked(before, table, grade.side)) }
@@ -214,14 +234,20 @@ final class Painter {
         if let person = someone() { place = place.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: person]) }
         return mixed(image, even, 0.85 * k).applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: place]).cropped(to: full)
     }
-    /// The window as a mask.
-    private func shape(_ w: Grade.Window) -> CIImage {
-        let out: CIImage, turn = w.turn * .pi / 180, x = w.x * W, y = H - w.y * H
+    /// The window as a mask, where it is at t.
+    private func shape(_ w: Grade.Window, _ t: Double) -> CIImage {
+        var at = (x: w.x, y: w.y, size: 1.0)
+        if let p = w.path, !p.points.isEmpty { // windowAt() of color.js
+            let k = max(0, min(Double(p.points.count - 1), (t - p.start) / p.step)), i = Int(k), a = p.points[i], b = p.points[min(i + 1, p.points.count - 1)], far = k - Double(i)
+            func between(_ n: Int) -> Double { a[n] + (b[n] - a[n]) * far }
+            at = (between(0) + w.x - p.at[0], between(1) + w.y - p.at[1], between(2))
+        }
+        let out: CIImage, turn = w.turn * .pi / 180, x = at.x * W, y = H - at.y * H
         if w.shape == "round" {
             let f = CIFilter.radialGradient()
             f.center = .zero; f.radius0 = Float(1000 * (1 - w.soft * 0.98)); f.radius1 = 1010
             f.color0 = .white; f.color1 = .black
-            out = f.outputImage!.transformed(by: CGAffineTransform(translationX: x, y: y).rotated(by: -turn).scaledBy(x: max(0.01, w.w) * W / 2000, y: max(0.01, w.h) * H / 2000))
+            out = f.outputImage!.transformed(by: CGAffineTransform(translationX: x, y: y).rotated(by: -turn).scaledBy(x: max(0.01, w.w * at.size) * W / 2000, y: max(0.01, w.h * at.size) * H / 2000))
         } else {
             let f = CIFilter.linearGradient(), far = max(0.005, w.soft) * H
             f.point0 = CGPoint(x: x, y: y); f.point1 = CGPoint(x: x - sin(turn) * far, y: y - cos(turn) * far)
@@ -268,13 +294,13 @@ final class Painter {
         } else {
             let rows = min(Int(H), 320), shifts = brush(x, secs, rows)
             if shifts.contains(where: { $0 != 0 }) { // row by row in memory: a filter for it does not exist
-                let wide = Int(W), high = Int(H), line = wide * 4
+                let wide = Int(W), high = Int(H), line = wide * 8
                 var dots = [UInt8](repeating: 0, count: line * high)
-                ink.render(base, toBitmap: &dots, rowBytes: line, bounds: full, format: .BGRA8, colorSpace: nil)
+                ink.render(base, toBitmap: &dots, rowBytes: line, bounds: full, format: .RGBAh, colorSpace: nil)
                 dots.withUnsafeMutableBytes { all in
                     var row = [UInt8](repeating: 0, count: line)
                     for y in 0..<high {
-                        let by = ((Int((shifts[y * rows / high] * W).rounded()) % wide) + wide) % wide * 4
+                        let by = ((Int((shifts[y * rows / high] * W).rounded()) % wide) + wide) % wide * 8
                         if by == 0 { continue }
                         let here = UnsafeMutableRawBufferPointer(rebasing: all[(y * line)..<((y + 1) * line)])
                         row.withUnsafeMutableBytes { $0.copyMemory(from: UnsafeRawBufferPointer(here)) }
@@ -284,7 +310,7 @@ final class Painter {
                         }
                     }
                 }
-                out = CIImage(bitmapData: Data(dots), bytesPerRow: line, size: CGSize(width: wide, height: high), format: .BGRA8, colorSpace: nil)
+                out = CIImage(bitmapData: Data(dots), bytesPerRow: line, size: CGSize(width: wide, height: high), format: .RGBAh, colorSpace: nil)
             }
         }
         if now.split > 0.0005 {
@@ -426,17 +452,12 @@ final class Painter {
         return dot.prefix(3).map { Double($0) / 255 }
     }
 
-    /// Where the speaker is: white on black, as large as the frame. Nil when the phone cannot tell. Looked for once a frame, before the colours are changed.
-    private func someone() -> CIImage? {
+    /// Where the speaker is. Nil when the phone cannot tell. Looked for once a frame, before the colours are changed.
+    private func cutout() -> Matte.Cut? {
         if let people { return people }
-        let found = person(lock.withLock { plain })
+        let found = lock.withLock { plain }.flatMap { matte.cut($0, at: moment.t, shot: moment.shot) }
         people = .some(found)
         return found
     }
-    private func person(_ base: CIImage?) -> CIImage? {
-        guard let base, (try? follow.perform([search], on: base)) != nil, let mask = search.results?.first?.pixelBuffer else { return nil }
-        let image = CIImage(cvPixelBuffer: mask, options: [.colorSpace: NSNull()])
-        let red = CIVector(x: 1, y: 0, z: 0, w: 0)
-        return image.transformed(by: CGAffineTransform(scaleX: W / image.extent.width, y: H / image.extent.height)).applyingFilter("CIColorMatrix", parameters: ["inputRVector": red, "inputGVector": red, "inputBVector": red])
-    }
+    private func someone() -> CIImage? { cutout()?.mask }
 }

@@ -1,4 +1,5 @@
-import { colour, changes, parseCube, cube, CONTROLS, STRAIGHT, match, skin, placed, inTable, limited } from '../color.js';
+import { colour, changes, parseCube, cube, CONTROLS, STRAIGHT, match, skin, placed, inTable, limited, windowAt } from '../color.js';
+import * as presets from '../presets.js';
 import { direct } from '../prompt.js';
 import assert from 'node:assert/strict';
 import { breakLines, makeCues, place, retime, drawCaption, dragged } from '../captions.js';
@@ -368,6 +369,16 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
   assert.ok(near(colour(mid, {}, parseCube(invert)), [0.5, 0.6, 0.7]) && near(colour(mid, { strength: 0 }, parseCube(invert)), mid), 'imported table and its strength');
   const gain = c => { const [r, , b] = colour(c, { vibrance: 100 }); return (r - b) / (c[0] - c[2]); };
   assert.ok(gain([0.45, 0.5, 0.55]) > gain([0.1, 0.4, 0.9]) && gain([0.45, 0.5, 0.55]) > gain([0.8, 0.6, 0.5]), 'vibrance: pale colours most, skin less');
+  for (const k of ['bright', 'glare', 'contrast', 'highlight', 'shadow', 'white', 'black', 'fade']) for (const v of [-100, -40, 40, 100]) {
+    const ramp = Array.from({ length: 101 }, (_, i) => colour([i / 100, i / 100, i / 100], { [k]: v })[0]);
+    assert.ok(ramp.every((x, i) => !i || x >= ramp[i - 1] - 1e-9), `${k} ${v}: more light never turns darker`);
+  }
+  const lamp = colour([0.95, 0.6, 0.3], { satur: 60 }); // too bright a colour turns paler, not into another one
+  assert.ok(Math.max(...lamp) <= 1 && Math.abs((lamp[1] - lamp[2]) / (lamp[0] - lamp[2]) - 0.3 / 0.65) < 0.01, 'a burnt out colour keeps its hue');
+  assert.ok(near(colour(mid, { lut: 'old' }, { size: 2, data: Uint8Array.from([0, 0, 0, 255, 0, 0, 0, 255, 0, 255, 255, 0, 0, 0, 255, 255, 0, 255, 0, 255, 255, 255, 255, 255]) }), mid), 'a table of bytes from an earlier version');
+  const path = { start: 1, step: 0.5, at: [0.5, 0.5], points: [[0.5, 0.5, 1], [0.7, 0.5, 2]] };
+  assert.deepEqual([0, 1.25, 9].map(t => { const { x, w } = windowAt({ x: 0.6, y: 0.5, w: 40, h: 20, path }, t); return [x, w].map(v => Math.round(v * 100) / 100); }), [[0.6, 40], [0.7, 60], [0.8, 80]], 'a window that follows, dragged a little aside');
+  assert.ok(changes({ log: { ev: 5 } }) && changes({ ground: '#ffffff' }) && !changes({ log: {} }), 'log and background');
   const red = { rgb: [0.8, 0.1, 0.1] };
   assert.ok(match(red.rgb, red) === 1 && match([0.45, 0.06, 0.06], red) > 0.9 && match([0.1, 0.2, 0.8], red) === 0 && match([0.5, 0.5, 0.5], red) === 0, 'a picked colour with its shadows, no other');
   assert.ok(match([0.88, 0.68, 0.58], { rgb: [0.67, 0.63, 0.65] }) < 0.1, 'a picked grey is not skin');
@@ -390,5 +401,16 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
   T.cut(edit, 5, { lane: 'adjust', i: 0 });
   assert.equal(edit.adjust.length, 4, 'a layer can be cut');
   assert.deepEqual(T.snap([1, 3], 0.95, [4], 0.1), [1, 4], 'an end snaps to a mark');
+}
+// a preset takes all adjustments to a video of another length
+{
+  const a = T.fresh(10), b = T.fresh(40);
+  T.addLayer(a, 0, 10, { glow: 50, window: { shape: 'round', path: { points: [] } } }); T.addLayer(a, 5, 5, { bright: 9 });
+  a.main[0].color = { satur: 20 }; a.music = [{ at: 0, from: 0, to: 10, media: 'm1', vol: 0.3, fall: 2 }]; a.loud = 1.4;
+  const p = JSON.parse(JSON.stringify(presets.make(a, { style: 'story', autoZoom: true }, m => m === 'm1' ? 'song' : undefined)));
+  T.addLayer(b, 0, 4, { bright: -50 });
+  presets.wear(b, p);
+  assert.deepEqual(b.adjust.map(l => [l.at, l.to, l.row, l.color]), [[0, 40, 0, { glow: 50, window: { shape: 'round' } }], [20, 20, 1, { bright: 9 }]], 'layers take their share, without the path of the old video');
+  assert.deepEqual([b.main[0].color, b.loud, p.music, p.look], [{ satur: 20 }, 1.4, { sound: 'song', vol: 0.3, fall: 2 }, { style: 'story', autoZoom: true }]);
 }
 console.log('colour and layers ok');

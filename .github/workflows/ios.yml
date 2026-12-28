@@ -6,7 +6,7 @@ concurrency: { group: ios, cancel-in-progress: true }
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - name: Page
@@ -14,6 +14,16 @@ jobs:
         run: mkdir -p out && { npm ci --no-audit --no-fund && npm run build; } 2>&1 | tail -5 | tee out/build.log
       - name: Engine
         run: bash ios/engine.sh engine
+      - uses: actions/cache@v4
+        id: matte
+        with: { path: matte, key: "matte-${{ hashFiles('ios/matte.*') }}" }
+      - uses: actions/setup-python@v6
+        if: steps.matte.outputs.cache-hit != 'true'
+        with: { python-version: '3.12' }
+      - name: Matte
+        if: steps.matte.outputs.cache-hit != 'true'
+        shell: bash
+        run: bash ios/matte.sh matte 2>&1 | grep -v "Running\|it/s\|passes\|ops/s" | tail -40 | tee -a out/build.log
       - name: IPA
         shell: bash
         run: |
@@ -21,7 +31,7 @@ jobs:
       - name: Paint
         shell: bash
         run: |
-          { node ios/try/paint/plans.mjs > plans.json && swiftc -O -swift-version 5 ios/Look.swift ios/Film.swift ios/try/paint/main.swift -o paint && ./paint plans.json ios/try/photo.png out/paint.png out/face.png; } 2>&1 | tail -40 | tee out/paint.log || true
+          { node ios/try/paint/plans.mjs > plans.json && swiftc -O -swift-version 5 ios/{Look,Film,Log,Matte,Track}.swift ios/try/paint/main.swift -o paint && cp -R matte/Matte.mlmodelc ios/blank.mov . && ./paint plans.json ios/try/photo.png out; } 2>&1 | grep -v "warning:\|^ *[0-9]* |\|^\[#" | tail -120 | tee out/paint.log || true
       - name: Try it
         shell: bash
         timeout-minutes: 18

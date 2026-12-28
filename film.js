@@ -70,6 +70,11 @@ export function makeFilm(video, fileOf, on) {
     grade(next) { const text = JSON.stringify(next); if (text !== colored) { colored = text; colors = next; call('grade', { grade: next }).then(() => on.draw(), () => {}); } },
     /** The colour of the picture before any adjustment at a place, in parts of the frame. */
     taste: (x, y) => call('taste', { x, y }),
+    /** The path of what is in the window `w` now, through the film from one second to another. */
+    async follow(w, from, to, told) {
+      hear('following', told);
+      return call('follow', { plan: { ...await planOf(edit, fileOf), ...look, screens: [] }, t: time(), from, to, x: w.x, y: w.y, w: w.shape === 'round' ? w.w / 100 : 0.3, h: w.shape === 'round' ? w.h / 100 : 0.2 });
+    },
     /** The size of the frame, the moves of the camera and the captions that stand behind the speaker. */
     dress(next) { const text = JSON.stringify(next); if (text !== known) { known = text; look = next; soon(); } },
     reset() { this.pause(); turn++; edit = null; now = 0; call('clear').catch(() => {}); },

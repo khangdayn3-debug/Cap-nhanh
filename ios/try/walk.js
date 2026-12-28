@@ -71,7 +71,18 @@ const tints = async (say, shot, go, nap) => {
     ctx.drawImage(img, i % 4 * 300, Math.floor(i / 4) * 533, 300, 533); ctx.font = '30px sans-serif'; ctx.fillStyle = '#ff0'; ctx.fillText(name, i % 4 * 300 + 6, Math.floor(i / 4) * 533 + 32);
     if (name === 'nguoi') { $('#grade-done').click(); $('#grade-tool').click(); await nap(100); } // which ends the showing
   }
+  const pale = await grab(); $('#bare').click(); await nap(900);
+  const bare = await grab(); $('#bare').click(); await nap(900);
+  say(`without colours: ${bare !== pale ? 'another picture' : 'THE SAME'}, back again: ${await grab() === pale ? 'yes' : 'NO'}`);
+  $('#grade-reset').click(); await nap(200); open('window'); await chip('Tròn');
+  const chase = [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === 'Bám theo'); chase.click();
+  for (let i = 0; i < 300 && !document.querySelector('#grade-extra .hint')?.textContent.includes('chạy theo'); i++) await nap(200);
+  say('following: ' + document.querySelector('#grade-extra .hint')?.textContent + ' ' + $('#status-text').textContent);
   await shot('panel');
+  const layers = () => document.querySelectorAll('.piece.adjust').length, before = layers();
+  $('#grade-drop').click(); await nap(300); say(`layers ${before}, after deleting ${layers()}`);
+  open('part'); await nap(100); await shot('ground'); open('log'); await nap(100); await shot('log');
+  $('#grade-done').click(); document.querySelector('#tools [data-presets]').click(); await nap(300); await shot('preset'); $('#presets-close').click(); $('#grade-tool').click(); await nap(200);
   c.style.cssText = 'position:fixed;inset:0;margin:auto;width:100%;z-index:99;background:#000'; document.body.append(c); await nap(300); await shot('tints'); c.remove();
   $('#grade-reset').click(); await nap(200); $('#grade-done').click(); await nap(300);
 };

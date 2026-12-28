@@ -1,10 +1,12 @@
 // Colour adjustments, like those of CapCut. Everything that changes a pixel by its colour alone is put into one table of
 // colours (a 3D LUT), so the phone applies all of it in one step; what looks at neighbours or at the place is told apart.
-export const CUBE = 25; // points per side of the table
+export const CUBE = 33; // points per side of the table
 
-// [key, name, least, most]; those without numbers open their own dials. `part`, `window` and `key` say where the others apply
+// [key, name, least, most]; those without numbers open their own dials. `part`, `window` and `key` say where the others apply;
+// `log`: { mode, ev, warm, green, bite } is how a log recording is developed, `ground` the colour that takes the place of the background
 export const CONTROLS = [
   ['bright', 'Độ sáng', -100, 100], ['contrast', 'Tương phản', -100, 100], ['satur', 'Độ bão hoà', -100, 100], ['vibrance', 'Độ tươi màu', -100, 100],
+  ['log', 'Apple Log'],
   ['glow', 'Glow', 0, 100], ['halation', 'Halation', 0, 100], ['mist', 'Sương mịn', 0, 100], ['skin', 'Mịn da', 0, 100], ['blur', 'Làm nhoè', 0, 100],
   ['part', 'Người / nền'], ['window', 'Vùng chỉnh'], ['key', 'Hút màu'], ['glare', 'Độ chói', -100, 100],
   ['sharpen', 'Làm sắc nét', 0, 100], ['clarity', 'Độ rõ nét', 0, 100], ['hsl', 'HSL'], ['curve', 'Đồ thị'], ['highlight', 'Điểm nhấn', -100, 100],
@@ -25,13 +27,22 @@ const curved = c => c && Object.values(c).some(bent);
 const hued = h => h?.some(x => x?.some(Boolean));
 /** Whether the table of colours changes anything. */
 export const tinted = a => !!(a.lut && (a.strength ?? 100) || hued(a.hsl) || curved(a.curve) || CONTROLS.some(([k, , min]) => min !== undefined && !PLACED.includes(k) && a[k]));
-export const changes = a => !!a && (tinted(a) || PLACED.some(k => a[k]));
+export const changes = a => !!a && (tinted(a) || PLACED.some(k => a[k]) || a.ground || logged(a));
+export const logged = a => !!a?.log && Object.values(a.log).some(Boolean);
 /** The effects that are not in the table, 0 to 1. */
 export const placed = a => ({ ...Object.fromEntries(PLACED.filter(k => a[k]).map(k => [k, a[k] / 100])),
   ...(a.glow && { glowSize: (a.glowSize ?? GLOW.size) / 100, glowFrom: (a.glowFrom ?? GLOW.from) / 100, ...(a.glowHue !== undefined && { glowTint: fromHsl(HUES[a.glowHue][1], 1, 0.6) }) }) });
 /** What the table is made of. */
 export const inTable = a => Object.fromEntries(Object.entries(a).filter(([k]) => ['lut', 'strength', 'hsl', 'curve'].includes(k) || CONTROLS.some(([c, , min]) => c === k && min !== undefined) && !PLACED.includes(k)));
 export const limited = a => !!(a?.part || a?.window || a?.key);
+
+/** The window at t: one that follows something ({ path: { start, step, at, points: [[x, y, size]] } }) goes where that goes; dragged since then, it keeps the distance. */
+export function windowAt(w, t) {
+  const p = w.path;
+  if (!p?.points.length) return w;
+  const k = Math.max(0, Math.min(p.points.length - 1, (t - p.start) / p.step)), i = Math.floor(k), a = p.points[i], b = p.points[i + 1] || a, [x, y, size] = a.map((v, n) => v + (b[n] - v) * (k - i));
+  return { ...w, x: x + w.x - p.at[0], y: y + w.y - p.at[1], w: w.w * size, h: w.h * size };
+}
 
 const fades = (x, from, to) => { const t = clamp((x - from) / (to - from)); return 1 - t * t * (3 - 2 * t); }; // 1 before `from`, 0 after `to`
 /** How much a colour is like the one that was picked, 0 to 1. Its tint counts far more than its light, so that folds and shadows belong to it. */
@@ -74,23 +85,31 @@ function hslShift(r, g, b, hsl) {
   return fromHsl((h + of(0) * 0.3 + 360) % 360, clamp(s * (1 + of(1) / 100)), clamp(l + of(2) / 100 * 0.25 * Math.min(1, s * 2)));
 }
 
+/** A colour brought back into 0 to 1 by paling, not by cutting its channels off, which would turn it into another colour and leave flat patches. */
+function fit(r, g, b) {
+  const most = Math.max(r, g, b);
+  if (most <= 1) return [r, g, b];
+  const y = clamp(luma(r, g, b)), k = (1 - y) / (most - y);
+  return [r, g, b].map(x => clamp(y + (x - y) * k));
+}
 /** One colour, 0 to 1, after all adjustments of `a`. `lut`: { size, data } of an imported table. */
 export function colour([r, g, b], a, lut) {
   const v = k => (a[k] || 0) / 100;
-  const all = fn => { r = clamp(fn(r, 0)); g = clamp(fn(g, 1)); b = clamp(fn(b, 2)); };
+  const all = fn => { r = Math.max(0, fn(r, 0)); g = Math.max(0, fn(g, 1)); b = Math.max(0, fn(b, 2)); }; // light above white is kept to the end: a later step may bring it back
   if (a.bright) { const k = 2 ** -v('bright'); all(x => x ** k); }
-  if (a.glare) all(x => x * (1 + v('glare') * 0.5)); // like more or less light on the sensor
-  if (a.temp || a.tint) { const t = v('temp') * 0.12, m = v('tint') * 0.1; all((x, i) => x + x * (1 - x) * 2 * [t + m / 2, -m, m / 2 - t][i]); }
-  if (a.contrast) { const k = v('contrast'); all(x => k > 0 ? x + (x * x * (3 - 2 * x) - x) * k * 1.4 : 0.5 + (x - 0.5) * (1 + k * 0.6)); }
+  if (a.glare) { const k = v('glare'); all(x => k > 0 ? 1 - Math.max(0, 1 - x) ** (1 + k * 0.7) : x * (1 + k * 0.5)); } // like more or less light on the sensor, bending into white
+  if (a.temp || a.tint) { const t = v('temp') * 0.12, m = v('tint') * 0.1; all((x, i) => x + x * Math.max(0, 1 - x) * 2 * [t + m / 2, -m, m / 2 - t][i]); }
+  if (a.contrast) { const k = v('contrast'); all(x => k <= 0 ? 0.5 + (x - 0.5) * (1 + k * 0.6) : x < 0.5 ? 0.5 * (2 * x) ** (1 + 0.7 * k) : 1 - 0.5 * Math.max(0, 2 - 2 * x) ** (1 + 0.7 * k)); } // steepest in the middle, never turning back
   if (a.highlight || a.shadow || a.white || a.black) {
-    const y = luma(r, g, b), d = v('highlight') * 0.6 * y * y * (1 - y) + v('shadow') * 0.6 * y * (1 - y) * (1 - y) + v('white') * 0.25 * y ** 4 + v('black') * 0.25 * (1 - y) ** 4;
+    const y = clamp(luma(r, g, b)), d = v('highlight') * 0.6 * y * y * (1 - y) + v('shadow') * 0.6 * y * (1 - y) * (1 - y) + v('white') * 0.25 * y ** 4 + v('black') * 0.25 * (1 - y) ** 4;
     all(x => x + d);
   }
   if (curved(a.curve)) all((x, i) => bend(a.curve['rgb'[i]], bend(a.curve.all, x)));
   if (a.satur) { const y = luma(r, g, b), k = 1 + v('satur'); all(x => y + (x - y) * k); }
-  if (a.vibrance) { const y = luma(r, g, b), k = 1 + v('vibrance') * (1 - Math.max(r, g, b) + Math.min(r, g, b)) ** 1.5 * (v('vibrance') > 0 ? 1.2 - 0.7 * skin([r, g, b]) : 1); all(x => y + (x - y) * k); } // pale colours first, skin least
-  if (hued(a.hsl)) [r, g, b] = hslShift(r, g, b, a.hsl);
+  if (a.vibrance) { const y = luma(r, g, b), k = 1 + v('vibrance') * clamp(1 - Math.max(r, g, b) + Math.min(r, g, b)) ** 1.5 * (v('vibrance') > 0 ? 1.2 - 0.7 * skin([r, g, b]) : 1); all(x => y + (x - y) * k); } // pale colours first, skin least
+  if (hued(a.hsl)) [r, g, b] = hslShift(...fit(r, g, b), a.hsl);
   if (a.fade) { const k = v('fade'); all(x => x * (1 - 0.25 * k) + 0.16 * k); }
+  [r, g, b] = fit(r, g, b);
   if (lut) { const k = (a.strength ?? 100) / 100, to = lookUp(lut, r, g, b); all((x, i) => x + (to[i] - x) * k); }
   return [r, g, b];
 }
@@ -111,15 +130,16 @@ export function tableFor(rule, n = CUBE) {
 
 /** Between the eight entries around a colour. */
 function lookUp({ size, data }, r, g, b) {
+  const top = data instanceof Uint16Array ? 65535 : 255; // tables kept by earlier versions have bytes
   const at = [r, g, b].map(x => clamp(x) * (size - 1)), lo = at.map(x => Math.min(size - 2, Math.floor(x))), out = [0, 0, 0];
   for (let c = 0; c < 8; c++) {
     const p = lo.map((v, k) => v + (c >> k & 1)), w = at.reduce((w, x, k) => w * (c >> k & 1 ? x - lo[k] : 1 - x + lo[k]), 1), i = (p[0] + size * (p[1] + size * p[2])) * 3;
-    for (let k = 0; k < 3; k++) out[k] += data[i + k] / 255 * w;
+    for (let k = 0; k < 3; k++) out[k] += data[i + k] / top * w;
   }
   return out;
 }
 
-/** Reads a .cube file (3D). Returns { size, data } with bytes, at most 33 points per side. */
+/** Reads a .cube file (3D). Returns { size, data } with 16 bits a value, at most 33 points per side. */
 export function parseCube(text) {
   let size = 0, min = [0, 0, 0], max = [1, 1, 1];
   const values = [];
@@ -131,9 +151,9 @@ export function parseCube(text) {
     else if (parts.length === 3 && !isNaN(parts[0])) values.push(...parts.map(Number));
   }
   if (!(size >= 2 && size <= 129) || values.length !== size ** 3 * 3 || values.some(v => !Number.isFinite(v))) throw new Error('file này không phải LUT 3D dạng .cube.');
-  const data = Uint8Array.from(values, (v, i) => Math.round(clamp((v - min[i % 3]) / (max[i % 3] - min[i % 3])) * 255));
+  const data = Uint16Array.from(values, (v, i) => Math.round(clamp((v - min[i % 3]) / (max[i % 3] - min[i % 3])) * 65535));
   if (size <= 33) return { size, data };
-  const small = new Uint8Array(33 ** 3 * 3), big = { size, data };
-  for (let i = 0; i < 33 ** 3; i++) small.set(lookUp(big, i % 33 / 32, Math.floor(i / 33) % 33 / 32, Math.floor(i / 1089) / 32).map(v => Math.round(v * 255)), i * 3);
+  const small = new Uint16Array(33 ** 3 * 3), big = { size, data };
+  for (let i = 0; i < 33 ** 3; i++) small.set(lookUp(big, i % 33 / 32, Math.floor(i / 33) % 33 / 32, Math.floor(i / 1089) / 32).map(v => Math.round(v * 65535)), i * 3);
   return { size: 33, data: small };
 }

@@ -1,20 +1,124 @@
-// Paints a photo with every plan of plans.mjs on the Mac itself, where people are found too (a simulated iPhone finds none): paint <plans.json> <photo> <sheet.png> <face.png>
+// What the painter makes, tried on the Mac itself, where people are found too and films can be made with known colours: paint <plans.json> <photo> <folder for pictures>
+import AVFoundation
 import CoreImage
 import Foundation
+import VideoToolbox
 
 struct Job: Decodable { let name: String, plan: Plan }
+setvbuf(stdout, nil, _IONBF, 0)
 let args = CommandLine.arguments, jobs = try JSONDecoder().decode([Job].self, from: Data(contentsOf: URL(fileURLWithPath: args[1])))
-let photo = CIImage(contentsOf: URL(fileURLWithPath: args[2]), options: [.colorSpace: NSNull()])!
-var sheet = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 1440, height: 2560)), faces = CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: 1400, height: 800))
-func keep(_ image: CIImage, _ path: String) throws { try CIContext().writePNGRepresentation(of: image, to: URL(fileURLWithPath: path), format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) }
+let photo = CIImage(contentsOf: URL(fileURLWithPath: args[2]), options: [.colorSpace: NSNull()])!, folder = URL(fileURLWithPath: args[3])
+let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
+func keep(_ image: CIImage, _ name: String) throws { // the values as they are
+    let r = image.extent.integral, line = Int(r.width) * 4
+    var dots = [UInt8](repeating: 0, count: line * Int(r.height)); ink.render(image, toBitmap: &dots, rowBytes: line, bounds: r, format: .RGBA8, colorSpace: nil)
+    let made = CIImage(bitmapData: Data(dots), bytesPerRow: line, size: r.size, format: .RGBA8, colorSpace: sRGB)
+    try CIContext().writePNGRepresentation(of: made, to: folder.appendingPathComponent(name), format: .RGBA8, colorSpace: sRGB)
+}
+func sheet(_ w: Int, _ h: Int) -> CIImage { CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: w, height: h)) }
+
+// every effect on a photo
+let rows = (jobs.count + 3) / 4
+var all = sheet(1440, rows * 640), faces = sheet(2100, 900), edges = faces
 for (n, job) in jobs.enumerated() {
     let painter = Painter(job.plan)
     painter.stills[0] = photo
     var made: CGImage?, began = Date()
     for k in 0..<4 { if k == 1 { began = Date() }; made = ink.createCGImage(painter.frame(1 + Double(k) / 30, shot: 0, picture: nil), from: CGRect(x: 0, y: 0, width: 1080, height: 1920)) }
-    print(n, job.name, String(format: "%.0f ms a frame", Date().timeIntervalSince(began) / 3 * 1000), "taste", painter.taste(0.5, 0.65) ?? [])
-    let image = CIImage(cgImage: made!, options: [.colorSpace: NSNull()])
-    sheet = image.transformed(by: CGAffineTransform(a: 1 / 3, b: 0, c: 0, d: 1 / 3, tx: Double(n % 4) * 360, ty: Double(3 - n / 4) * 640)).composited(over: sheet)
-    if job.name == "goc" || job.name == "da" { faces = image.cropped(to: CGRect(x: 200, y: 1120, width: 700, height: 800)).transformed(by: CGAffineTransform(translationX: job.name == "da" ? 500 : -200, y: -1120)).composited(over: faces) }
+    print(n, job.name, String(format: "%.0f ms a frame", Date().timeIntervalSince(began) / 3 * 1000))
+    let image = CIImage(cgImage: made!, options: [.colorSpace: NSNull()]), face = image.cropped(to: CGRect(x: 150, y: 1020, width: 700, height: 900))
+    all = image.transformed(by: CGAffineTransform(a: 1 / 3, b: 0, c: 0, d: 1 / 3, tx: Double(n % 4) * 360, ty: Double(rows - 1 - n / 4) * 640)).composited(over: all)
+    if let i = ["goc", "da", "nen nhoe"].firstIndex(of: job.name) { faces = face.transformed(by: CGAffineTransform(translationX: Double(i) * 700 - 150, y: -1020)).composited(over: faces) }
+    if let i = ["xoa nen xanh", "xoa nen trang", "nen"].firstIndex(of: job.name) { edges = face.transformed(by: CGAffineTransform(translationX: Double(i) * 700 - 150, y: -1020)).composited(over: edges) }
 }
-try keep(sheet, args[3]); try keep(faces, args[4])
+try keep(all, "paint.png"); try keep(faces, "face.png"); try keep(edges, "edge.png")
+
+// a recording with known values, tagged like those of the iPhone
+func four(_ v: OSType) -> String { String(bytes: [24, 16, 8, 0].map { UInt8(v >> $0 & 255) }, encoding: .ascii) ?? "?" }
+func record(_ url: URL, _ codec: AVVideoCodecType, _ tag: String, width w: Int = 1080, height h: Int = 1920, _ draw: (Int, UnsafeMutablePointer<UInt16>, Int, UnsafeMutablePointer<UInt16>, Int) -> Void) async throws {
+    try? FileManager.default.removeItem(at: url)
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+    var set: [String: Any] = [AVVideoCodecKey: codec, AVVideoWidthKey: w, AVVideoHeightKey: h]
+    if codec == .hevc { set[AVVideoCompressionPropertiesKey] = [AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String] }
+    let input = AVAssetWriterInput(mediaType: .video, outputSettings: set), port = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
+    writer.add(input)
+    guard writer.startWriting() else { throw writer.error! }
+    writer.startSession(atSourceTime: .zero)
+    for n in 0..<45 {
+        var made: CVPixelBuffer?
+        CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &made)
+        let b = made!
+        CVPixelBufferLockBaseAddress(b, [])
+        draw(n, CVPixelBufferGetBaseAddressOfPlane(b, 0)!.assumingMemoryBound(to: UInt16.self), CVPixelBufferGetBytesPerRowOfPlane(b, 0) / 2, CVPixelBufferGetBaseAddressOfPlane(b, 1)!.assumingMemoryBound(to: UInt16.self), CVPixelBufferGetBytesPerRowOfPlane(b, 1) / 2)
+        CVPixelBufferUnlockBaseAddress(b, [])
+        CVBufferSetAttachment(b, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_2020, .shouldPropagate)
+        CVBufferSetAttachment(b, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_2020, .shouldPropagate)
+        if tag == "log" { CVBufferSetAttachment(b, kCVImageBufferLogTransferFunctionKey, kCVImageBufferLogTransferFunction_AppleLog, .shouldPropagate) } else { CVBufferSetAttachment(b, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_2100_HLG, .shouldPropagate) }
+        while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+        if !port.append(b, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: 30)) { throw writer.error! }
+    }
+    input.markAsFinished(); await writer.finishWriting()
+    if writer.status != .completed { throw writer.error! }
+}
+/// Above: grey steps; below: a slow ramp from 0.45 to 0.55, as in a sky.
+func greys(_ n: Int, _ y: UnsafeMutablePointer<UInt16>, _ ry: Int, _ c: UnsafeMutablePointer<UInt16>, _ rc: Int) {
+    for j in 0..<1920 { for i in 0..<1080 { let v = j < 960 ? Double(i / 108) / 9 : 0.45 + 0.1 * Double(i) / 1079; y[j * ry + i] = UInt16(64 + 876 * v) << 6; c[j * rc + i] = 512 << 6 } }
+}
+func plan(_ w: Int = 1080, _ h: Int = 1920, grade: String = "null") throws -> Plan {
+    try JSONDecoder().decode(Plan.self, from: Data(#"{"length":1.4,"main":"a","width":\#(w),"height":\#(h),"shots":[{"start":0,"end":1.4,"from":0,"path":"a"}],"sounds":[],"moves":[],"grade":\#(grade)}"#.utf8))
+}
+/// The values of a row of a finished file, and how many different ones the slow ramp has.
+func rowOf(_ url: URL) async throws -> (steps: [Double], shades: Int) {
+    let track = try await AVURLAsset(url: url).loadTracks(withMediaType: .video)[0], reader = try AVAssetReader(asset: track.asset!), out = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange])
+    reader.add(out); reader.startReading()
+    for _ in 0..<5 { _ = out.copyNextSampleBuffer() }
+    let b = out.copyNextSampleBuffer()!.imageBuffer!; CVPixelBufferLockBaseAddress(b, .readOnly); defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
+    let y = CVPixelBufferGetBaseAddressOfPlane(b, 0)!.assumingMemoryBound(to: UInt16.self), r = CVPixelBufferGetBytesPerRowOfPlane(b, 0) / 2
+    return ((0..<10).map { (Double(y[480 * r + $0 * 108 + 54] >> 6) - 64) / 876 }, Set((0..<1080).map { y[1440 * r + $0] >> 6 }).count)
+}
+func about(_ url: URL) async throws -> String {
+    let f = try await AVURLAsset(url: url).loadTracks(withMediaType: .video)[0].load(.formatDescriptions)[0], e = CMFormatDescriptionGetExtensions(f) as? [String: Any] ?? [:]
+    return four(CMFormatDescriptionGetMediaSubType(f)) + " " + ["CVImageBufferColorPrimaries", "CVImageBufferTransferFunction", "LogTransferFunction", "CVImageBufferYCbCrMatrix", "BitsPerComponent"].map { "\($0.replacingOccurrences(of: "CVImageBuffer", with: ""))=\(e[$0] ?? "-")" }.joined(separator: " ")
+}
+let tmp = FileManager.default.temporaryDirectory
+print("ink key", kCVImageBufferLogTransferFunctionKey, "=", kCVImageBufferLogTransferFunction_AppleLog)
+for (codec, tag) in [(AVVideoCodecType.proRes422, "log"), (.hevc, "log"), (.hevc, "hlg")] {
+    do {
+        let url = tmp.appendingPathComponent("\(codec.rawValue)-\(tag).mov"), done = tmp.appendingPathComponent("done.mp4")
+        try await record(url, codec, tag, greys)
+        let source = try await Source.of(url)
+        print("\n\(url.lastPathComponent):", try await about(url), "| taken as", source.code, source.deep ? "deep" : "")
+        for (name, grade) in [("as it comes", "null"), ("kept as log", #"{"side":2,"cubes":{},"spans":[{"start":0,"end":9,"log":{"mode":"off"}}]}"#), ("2 stops up", #"{"side":2,"cubes":{},"spans":[{"start":0,"end":9,"log":{"ev":0.6667}}]}"#)] {
+            let film = try await Film(plan(grade: grade), live: false) { $0 == "a" ? url : Bundle.main.bundleURL.appendingPathComponent($0) }, began = Date()
+            try await film.export(to: done) { _ in }
+            let (steps, shades) = try await rowOf(done)
+            print("  \(name):", steps.map { String(format: "%.3f", $0) }.joined(separator: " "), "| shades of the ramp", shades, "|", try await about(done), String(format: "%.1f s", Date().timeIntervalSince(began)))
+        }
+        if tag == "log" { print("  wanted:", (0..<10).map { i in let t = Log.table(.log, Log.Dials()), n = Log.side, p = Double(i) / 9 * Double(n - 1), k = Int(p.rounded()); return t.withUnsafeBytes { String(format: "%.3f", $0.bindMemory(to: Float.self)[(k * (1 + n + n * n)) * 4]) } }.joined(separator: " "), "(nearest points of the table)") }
+    } catch { print("  failed:", error) }
+}
+print("light of grey card", Log.light(0.4883, .log), "table made in", { let b = Date(); _ = Log.table(.log, Log.Dials(ev: 0.1)); return String(format: "%.0f ms", Date().timeIntervalSince(b) * 1000) }())
+
+// a face that wanders: the photo moved about, filmed, then followed
+do {
+    let url = tmp.appendingPathComponent("walk.mov"), small = photo.transformed(by: CGAffineTransform(scaleX: 0.5, y: 0.5))
+    func way(_ n: Int) -> (Double, Double) { (Double(n) * 4, sin(Double(n) / 8) * 60) } // to the right, up and down
+    try? FileManager.default.removeItem(at: url)
+    let writer = try AVAssetWriter(outputURL: url, fileType: .mov), input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 1080, AVVideoHeightKey: 1920]), port = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferWidthKey as String: 1080, kCVPixelBufferHeightKey as String: 1920])
+    writer.add(input); writer.startWriting(); writer.startSession(atSourceTime: .zero)
+    for n in 0..<45 {
+        var b: CVPixelBuffer?; CVPixelBufferPoolCreatePixelBuffer(nil, port.pixelBufferPool!, &b)
+        let (x, y) = way(n)
+        ink.render(small.transformed(by: CGAffineTransform(translationX: 100 + x, y: 600 + y)).composited(over: CIImage(color: CIColor(red: 0.4, green: 0.45, blue: 0.4)).cropped(to: CGRect(x: 0, y: 0, width: 1080, height: 1920))), to: b!, bounds: CGRect(x: 0, y: 0, width: 1080, height: 1920), colorSpace: nil)
+        while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+        port.append(b!, withPresentationTime: CMTime(value: CMTimeValue(n), timescale: 30))
+    }
+    input.markAsFinished(); await writer.finishWriting()
+    // at n = 20: the face, and the patch on the chest
+    for (name, box) in [("face", CGRect(x: 0.25, y: 0.13, width: 0.32, height: 0.22)), ("patch", CGRect(x: 0.22, y: 0.40, width: 0.14, height: 0.08))] {
+        let film = try await Film(plan(360, 640), live: false) { $0 == "a" ? url : Bundle.main.bundleURL.appendingPathComponent($0) }, (x0, y0) = way(20)
+        let began = Date(), path = try await Track.follow(film, at: 20.0 / 30, from: 0, to: 1.35, box: box) { _ in }
+        let off = path.points.enumerated().map { i, p in let (x, y) = way(i * 2); return hypot((p[0] - box.midX) * 1080 - (x - x0), (p[1] - box.midY) * 1920 + (y - y0)) }
+        print("follow \(name): a face \(path.face), \(path.points.count) points in", String(format: "%.1f s, off by %.0f points of 1080 on average, %.0f at worst, size", Date().timeIntervalSince(began), off.reduce(0, +) / Double(off.count), off.max()!), path.points.map { $0[2] }.min()!, "to", path.points.map { $0[2] }.max()!)
+    }
+} catch { print("follow failed:", error) }

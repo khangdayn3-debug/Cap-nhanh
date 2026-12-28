@@ -12,6 +12,7 @@ final class Stage: UIView {
 
     init() {
         super.init(frame: .zero)
+        Matte.ready = { [weak self] in DispatchQueue.main.async { self?.redraw() } }
         backgroundColor = .black
         isUserInteractionEnabled = false
         last.contentMode = .scaleAspectFit
@@ -91,7 +92,11 @@ final class Stage: UIView {
         if abs(now - t) > 0.05 { await player.seek(to: moment(t), toleranceBefore: .zero, toleranceAfter: .zero) }
         start()
     }
-    func pause() -> Double { going = false; player.pause(); return now }
+    func pause() -> Double {
+        going = false; player.pause()
+        if painter?.rough == true { redraw() } // now there is time to cut the person out well
+        return now
+    }
 
     /// A finger on the timeline asks faster than a phone can seek: only its latest wish counts.
     func seek(to t: Double) {

@@ -5,13 +5,13 @@ import UIKit
 import Vision
 
 enum Study {
-    struct About: Encodable { let width, height: Int; let duration: Double; let audioOnly: Bool }
+    struct About: Encodable { let width, height: Int; let duration: Double; let audioOnly: Bool; var log = false }
     struct Thumb: Encodable { let t: Double; let url: String }
 
     @MainActor static func probe(_ url: URL) async throws -> About {
         let s = try await Source.of(url)
         if s.video == nil, s.audio == nil { throw Trouble("File không có hình hoặc tiếng.") }
-        return s.video == nil ? About(width: 1080, height: 1920, duration: s.duration, audioOnly: true) : About(width: Int(s.size.width), height: Int(s.size.height), duration: s.duration, audioOnly: false)
+        return s.video == nil ? About(width: 1080, height: 1920, duration: s.duration, audioOnly: true) : About(width: Int(s.size.width), height: Int(s.size.height), duration: s.duration, audioOnly: false, log: s.code == .log)
     }
 
     /// Writes the sound as 32-bit samples, 16 000 a second, one channel, from the very beginning of the file to its end.

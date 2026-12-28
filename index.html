@@ -49,6 +49,7 @@
     <div id="top">
     <section id="stage">
       <div id="frame"><video id="video" playsinline preload="auto"></video><canvas id="overlay"></canvas></div>
+      <button id="bare" aria-pressed="false" hidden>Xem gốc</button>
       <div id="status" role="status" hidden><span id="status-text"></span><progress id="bar" max="1"></progress><button id="action" hidden></button><button id="other" hidden></button><button id="hide-status" aria-label="Đóng thông báo">✕</button></div>
     </section>
     <div id="side">
@@ -84,6 +85,7 @@
       <div id="tools">
         <button id="cut" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/></svg><span>Cắt</span></button>
         <button id="grade-tool" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/></svg><span>Chỉnh màu</span></button>
+        <button data-presets data-on="none"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span>Preset</span></button>
         <button id="trim-left" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4v16M10 4v16M3 8l4 4-4 4M17 6h4v12h-4"/></svg><span>Xóa trái</span></button>
         <button id="trim-right" data-on="none piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4v16M14 4v16M21 8l-4 4 4 4M7 6H3v12h4"/></svg><span>Xóa phải</span></button>
         <button id="copy" data-on="piece"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></svg><span>Nhân bản</span></button>
@@ -106,14 +108,14 @@
         <button id="drop" data-on="piece cue mixed"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span>Xóa</span></button>
       </div>
       <div id="grade" hidden>
-        <div class="head"><b id="grade-title">Chỉnh màu</b><button id="grade-new">+ Lớp</button><button id="grade-all">Mọi đoạn</button><button id="grade-reset">Đặt lại</button><button id="grade-done">Xong</button></div>
+        <div class="head"><b id="grade-title">Chỉnh màu</b><button id="grade-new">+ Lớp</button><button id="grade-all">Mọi đoạn</button><button id="grade-reset">Đặt lại</button><button id="grade-drop" hidden>Xoá lớp</button><button id="grade-done">Xong</button></div>
         <b id="grade-name"></b>
         <div id="grade-value"></div>
         <div id="grade-extra"></div>
         <div class="head"><select id="lut" aria-label="LUT"></select><button id="lut-add">+ Nạp LUT</button><input id="lut-file" type="file" multiple hidden /></div>
         <div id="lut-strength"></div>
         <div class="head"><select id="look" aria-label="Look đã lưu"></select><button id="look-drop" hidden>Xoá</button><button id="look-keep">Lưu look</button><button id="grade-copy">Chép</button><button id="grade-paste" disabled>Dán</button></div>
-        <p class="hint">Giữ tay vào hình để xem bản gốc.</p>
+        <p class="hint">Giữ tay vào hình hoặc bấm Xem gốc để so với lúc chưa chỉnh.</p>
         <div id="grade-controls" role="group" aria-label="Chỉnh màu"></div>
       </div>
       <div id="fades" hidden>
@@ -144,6 +146,13 @@
       <button value="main"><svg viewBox="0 0 92 52" aria-hidden="true"><rect y="18" width="28" height="16" rx="3" fill="#4a5a63"/><rect x="31" y="18" width="28" height="16" rx="3" fill="#ffd400"/><rect x="62" y="18" width="30" height="16" rx="3" fill="#4a5a63"/></svg><span><b>Chèn vào giữa</b><small>Nối thêm một đoạn, phần sau lùi lại. Caption tự dời theo.</small></span></button>
       <button value="">Hủy</button>
     </dialog>
+    <dialog id="presets" aria-labelledby="presets-title">
+      <header><h2 id="presets-title">Preset</h2><button id="presets-close" aria-label="Đóng">✕</button></header>
+      <p class="hint">Gồm kiểu chữ, camera, màu và các lớp, chuyển cảnh, nhạc và âm lượng.</p>
+      <div id="preset-list"></div>
+      <p id="preset-note" class="hint"></p>
+      <button id="preset-keep" class="primary">Lưu preset từ video này</button>
+    </dialog>
     <dialog id="sounds" aria-labelledby="sounds-title">
       <header><h2 id="sounds-title">Thư viện âm thanh</h2><button id="sounds-close" aria-label="Đóng">✕</button></header>
       <div id="kinds" role="group" aria-label="Loại âm thanh"><button data-kind="music">Nhạc nền</button><button data-kind="fx">Hiệu ứng</button></div>
@@ -161,6 +170,7 @@
       <button value="">Hủy</button>
     </dialog>
     <section id="tab-style" class="tab">
+      <button data-presets>Preset: lưu và áp dụng tinh chỉnh</button>
       <p class="hint">Đổi cỡ và vị trí caption: chụm hai ngón hoặc kéo ngay trên video. Muốn đổi hết một lượt: qua Timeline, chọn một caption rồi bấm Chọn hết.</p>
       <label class="line">Chữ phẳng (không nổi khối 3D) <input id="flat" type="checkbox" /></label>
       <label class="line">Tự zoom ở đầu video và câu quan trọng <input id="autoZoom" type="checkbox" /></label>

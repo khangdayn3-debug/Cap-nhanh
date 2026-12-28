@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 import WebKit
 
 @MainActor final class Core: NSObject, WKScriptMessageHandlerWithReply, PHPickerViewControllerDelegate {
-    struct Ask: Decodable { let path, key, name, type, text, data, kind: String?; let t, x, y, w, h, step: Double?; let most, count: Int?; let play: Bool?; let plan: Plan?; let screen: Screen?; let grade: Grade? }
+    struct Ask: Decodable { let path, key, name, type, text, data, kind: String?; let t, x, y, w, h, step, from, to: Double?; let most, count: Int?; let play: Bool?; let plan: Plan?; let screen: Screen?; let grade: Grade? }
     struct Box: Encodable { let path: String }
     struct Spot: Encodable { let t: Double }
     struct Wits: Encodable { let ear: Bool; let mind: String? }
@@ -16,7 +16,7 @@ import WebKit
     let stage = Stage()
     unowned let page: Page
     private var picked: CheckedContinuation<PHPickerResult?, Never>?
-    private var screens: [Screen] = [], job: AVAssetExportSession?, search: Task<[Double], Error>?, fetch: Fetch?
+    private var screens: [Screen] = [], job: AVAssetExportSession?, search: Task<[Double], Error>?, chase: Task<Track.Path, Error>?, fetch: Fetch?
 
     init(_ page: Page) {
         self.page = page
@@ -100,12 +100,21 @@ import WebKit
         case "seek": stage.seek(to: a.t ?? 0)
         case "clear": stage.clear()
         case "taste": return try json(stage.taste(a.x ?? 0, a.y ?? 0))
+        case "follow":
+            var plan = try need(a.plan)
+            let k = 640 / Double(max(plan.width, plan.height)), w = a.w ?? 0.5, h = a.h ?? 0.5
+            plan.width = Int(Double(plan.width) * k / 2) * 2; plan.height = Int(Double(plan.height) * k / 2) * 2; plan.grade = nil; plan.screens = nil
+            let film = try await Film(plan, live: false, place: Shelf.place), t = a.t ?? 0, from = a.from ?? 0, to = min(a.to ?? plan.length, plan.length - 0.05), box = CGRect(x: (a.x ?? 0.5) - w / 2, y: (a.y ?? 0.5) - h / 2, width: w, height: h)
+            chase?.cancel()
+            let task = Task.detached { [weak self] in try await Track.follow(film, at: t, from: from, to: to, box: box) { p in Task { @MainActor in self?.tell("following", p) } } }
+            chase = task
+            return try json(await task.value)
         case "grab": return try json(stage.grab(width: a.w ?? 264))
         // the finished video
         case "begin": screens = []
         case "screen": screens.append(try need(a.screen))
         case "export": return try await export(need(a.plan), name: a.name ?? "video")
-        case "stop": job?.cancelExport(); search?.cancel()
+        case "stop": job?.cancelExport(); search?.cancel(); chase?.cancel()
         case "save": try await save(file())
         case "share":
             let sheet = UIActivityViewController(activityItems: [try file()], applicationActivities: nil)
