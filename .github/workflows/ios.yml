@@ -4,7 +4,23 @@ on: { push: { branches: [ios] } }
 permissions: { contents: write }
 concurrency: { group: ios, cancel-in-progress: true }
 jobs:
+  matte: # on Linux, where a minute costs a tenth
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v4
+        id: matte
+        with: { path: matte, key: "matte-${{ hashFiles('ios/matte.*') }}" }
+      - uses: actions/setup-python@v6
+        if: steps.matte.outputs.cache-hit != 'true'
+        with: { python-version: '3.12' }
+      - if: steps.matte.outputs.cache-hit != 'true'
+        run: bash ios/matte.sh matte
+      - uses: actions/upload-artifact@v4
+        with: { name: matte, path: matte, retention-days: 1, overwrite: true }
   build:
+    needs: matte
     runs-on: macos-26
     timeout-minutes: 50
     steps:
@@ -14,20 +30,14 @@ jobs:
         run: mkdir -p out && { npm ci --no-audit --no-fund && npm run build; } 2>&1 | tail -5 | tee out/build.log
       - name: Engine
         run: bash ios/engine.sh engine
-      - uses: actions/cache/restore@v4
-        id: matte
-        with: { path: matte, key: "matte-${{ hashFiles('ios/matte.*') }}" }
-      - uses: actions/setup-python@v6
-        if: steps.matte.outputs.cache-hit != 'true'
-        with: { python-version: '3.12' }
-      - name: Matte
-        if: steps.matte.outputs.cache-hit != 'true'
+      - name: Check # mistakes in the Swift files show before anything that takes long
         shell: bash
-        timeout-minutes: 12
-        run: bash ios/matte.sh matte 2>&1 | grep -v "Running\|it/s\|passes\|ops/s" | tail -40 | tee -a out/build.log
-      - uses: actions/cache/save@v4
-        if: steps.matte.outputs.cache-hit != 'true'
-        with: { path: matte, key: "matte-${{ hashFiles('ios/matte.*') }}" }
+        run: |
+          engine=$(dirname "$(find engine -name whisper.framework -path '*/ios-arm64*' | grep -v simulator | head -1)")
+          xcrun -sdk iphoneos swiftc -typecheck -swift-version 5 -target arm64-apple-ios17.0 -F "$engine" ios/*.swift > check.log 2>&1 || { grep -A3 "error:" check.log | tee -a out/build.log; exit 1; }
+      - uses: actions/download-artifact@v4
+        with: { name: matte, path: matte }
+      - run: xcrun coremlcompiler compile matte/Matte.mlpackage matte && rm -r matte/Matte.mlpackage && du -sh matte/* | tee -a out/build.log
       - name: IPA
         shell: bash
         run: |
