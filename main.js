@@ -180,6 +180,7 @@ function draw() {
   if (carry?.middle) { ctx.fillStyle = '#ffd400'; ctx.fillRect(overlay.width / 2 - 1, 0, 2, overlay.height); }
   ctx.lineWidth = overlay.width / 180; ctx.strokeStyle = '#ffd400';
   for (const h of hits) if (picked.has(h.word)) ctx.strokeRect(h.x, h.y, h.w, h.h);
+  if (player.paused) grade?.outline(ctx);
   put($('#undo'), 'disabled', !past.length || !!job);
   put($('#unpick'), 'disabled', !picking());
   put($('#paint'), 'hidden', !picked.size);
@@ -220,7 +221,7 @@ function replay() {
   recolor();
 }
 /** Sends the colours to the iPhone app; the film stays as it is. */
-function recolor() { if (native) player.grade(gradePlan(edit)); }
+function recolor() { if (native) player.grade(gradePlan(edit, grade?.shown())); }
 $('#play').onclick = () => { until = Infinity; player.paused ? player.play() : player.pause(); };
 $('#seek').oninput = e => player.seek(e.target.value * player.length);
 
@@ -247,7 +248,7 @@ const LAYOUTS = [{ name: 'Hai dòng' }, { name: 'Một dòng', single: true }, {
 const nextLayout = () => { const all = mark => chosenCues().every(c => c.words[0][mark]); return !chosenCues().length ? 1 : all('upright') ? 0 : all('single') ? 2 : 1; };
 const chosenCues = () => cutting() ? strip.cues.map(i => cues[i]).filter(Boolean) : [];
 grade = makeGrade({
-  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, choose: s => strip.choose(s), fail: text => status(text, { error: true }),
+  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, redraw: draw, bare: on => on ? player.grade({ side: 2, cubes: {}, spans: [] }) : recolor(), taste: (x, y) => player.taste(x, y), choose: s => strip.choose(s), fail: text => status(text, { error: true }),
   commit() { keep(); recolor(); $('#export').disabled = !ready() || !!job; strip.draw(); }
 });
 /** Cuts at the line and throws away what is left of it, or right of it. */

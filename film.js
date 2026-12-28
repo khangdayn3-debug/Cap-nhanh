@@ -68,6 +68,8 @@ export function makeFilm(video, fileOf, on) {
     load(next) { edit = next; now = Math.min(time(), edit.length); clock = 0; soon(); },
     /** The colour adjustments; changing them does not build the film anew. */
     grade(next) { const text = JSON.stringify(next); if (text !== colored) { colored = text; colors = next; call('grade', { grade: next }).then(() => on.draw(), () => {}); } },
+    /** The colour of the picture before any adjustment at a place, in parts of the frame. */
+    taste: (x, y) => call('taste', { x, y }),
     /** The size of the frame, the moves of the camera and the captions that stand behind the speaker. */
     dress(next) { const text = JSON.stringify(next); if (text !== known) { known = text; look = next; soon(); } },
     reset() { this.pause(); turn++; edit = null; now = 0; call('clear').catch(() => {}); },

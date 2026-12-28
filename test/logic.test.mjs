@@ -1,4 +1,4 @@
-import { colour, changes, parseCube, cube, CONTROLS, STRAIGHT } from '../color.js';
+import { colour, changes, parseCube, cube, CONTROLS, STRAIGHT, match, skin, placed, inTable, limited } from '../color.js';
 import { direct } from '../prompt.js';
 import assert from 'node:assert/strict';
 import { breakLines, makeCues, place, retime, drawCaption, dragged } from '../captions.js';
@@ -366,6 +366,13 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
   assert.ok(near(colour(mid, { hsl: [[0, 0, 0]] }), mid) && !near(colour(mid, { hsl: [[60, 0, 0], [60, 0, 0]] }), mid), 'HSL moves its hues');
   const invert = ['TITLE "x"', 'LUT_3D_SIZE 2', ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => [1 - (i & 1), 1 - (i >> 1 & 1), 1 - (i >> 2)].join(' '))].join('\n');
   assert.ok(near(colour(mid, {}, parseCube(invert)), [0.5, 0.6, 0.7]) && near(colour(mid, { strength: 0 }, parseCube(invert)), mid), 'imported table and its strength');
+  const gain = c => { const [r, , b] = colour(c, { vibrance: 100 }); return (r - b) / (c[0] - c[2]); };
+  assert.ok(gain([0.45, 0.5, 0.55]) > gain([0.1, 0.4, 0.9]) && gain([0.45, 0.5, 0.55]) > gain([0.8, 0.6, 0.5]), 'vibrance: pale colours most, skin less');
+  const red = { rgb: [0.8, 0.1, 0.1] };
+  assert.ok(match(red.rgb, red) === 1 && match([0.45, 0.06, 0.06], red) > 0.9 && match([0.1, 0.2, 0.8], red) === 0 && match([0.5, 0.5, 0.5], red) === 0, 'a picked colour with its shadows, no other');
+  assert.ok(skin([0.88, 0.68, 0.58]) > 0.9 && skin([0.42, 0.27, 0.2]) > 0.9 && skin([0.2, 0.4, 0.8]) === 0 && skin([0.9, 0.05, 0.05]) === 0 && skin([0.95, 0.95, 0.95]) < 0.6, 'skin of light and dark tone');
+  assert.deepEqual(inTable({ glow: 5, glowSize: 3, blur: 1, bright: 2, lut: 'a', part: 'back' }), { bright: 2, lut: 'a' });
+  assert.ok(changes({ glow: 5 }) && placed({ glow: 50 }).glowSize === 0.4 && !changes({ part: 'back' }) && limited({ part: 'back' }), 'a place alone changes nothing');
   assert.throws(() => parseCube('LUT_3D_SIZE 4\n0 0 0'), /cube/);
   assert.equal(cube({}, null, 2).join(), [0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1].join(), 'red changes fastest');
 }

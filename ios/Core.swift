@@ -99,6 +99,7 @@ import WebKit
         case "pause": return try json(Spot(t: stage.pause()))
         case "seek": stage.seek(to: a.t ?? 0)
         case "clear": stage.clear()
+        case "taste": return try json(stage.taste(a.x ?? 0, a.y ?? 0))
         case "grab": return try json(stage.grab(width: a.w ?? 264))
         // the finished video
         case "begin": screens = []

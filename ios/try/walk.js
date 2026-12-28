@@ -42,6 +42,7 @@ globalThis.walk = async (say, shot, reload) => {
   const loud = $('#loud-voice'); loud.value = 150; for (const e of ['input', 'change']) loud.dispatchEvent(new Event(e)); await nap(600);
   $('[data-tab=style]').click(); await nap(300); $('#sfx').click(); await nap(1500);
   $('[data-tab=cut]').click(); await nap(800); say(pieces() + ' ' + $('#total').textContent); await go(13); await shot('photo');
+  await tints(say, shot, go, nap);
   t0 = performance.now(); $('#export').click(); const seen = [];
   const said = await till('the export', () => { const s = $('#status-text').textContent; if (s !== seen.at(-1)) seen.push(s); return /^(Xong|Xuất lỗi)/.test(s) && s; }, 150);
   say(said + ' after ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s; ' + seen.slice(0, 3).join(' / ')); await shot('done');
@@ -49,4 +50,28 @@ globalThis.walk = async (say, shot, reload) => {
   if ($('#other').textContent) { $('#action').click(); await nap(1500); say($('#status-text').textContent); }
   $('#back').click(); await nap(1000); sessionStorage.again = 1; reload();
   return false;
+};
+
+/** Every colour effect on the photo of a person, side by side on one picture. */
+const tints = async (say, shot, go, nap) => {
+  const $ = s => document.querySelector(s), grab = async () => JSON.parse(await webkit.messageHandlers.core.postMessage({ what: 'grab', json: '{"w":300}' }));
+  if (!globalThis.webkit?.messageHandlers?.core) return;
+  await go(13); $('#grade-tool').click(); await nap(300);
+  const turn = (e, v) => { e.value = v; for (const k of ['input', 'change']) e.dispatchEvent(new Event(k)); }, open = k => $(`[data-control=${k}]`).click();
+  const put = async (k, v) => { open(k); await nap(50); turn($('#grade-value input'), v); await nap(50); }, chip = async text => { [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === text).click(); await nap(100); };
+  const touch = async (x, y) => { const r = $('#frame').getBoundingClientRect(); $('#overlay').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(500); };
+  const all = [['goc', () => {}], ['glow', () => put('glow', 100)], ['halation', () => put('halation', 100)], ['suong', () => put('mist', 100)], ['da', () => put('skin', 100)], ['vien', () => put('fringe', 100)], ['tuoi', () => put('vibrance', 100)],
+    ['nen den trang', async () => { open('part'); await chip('Chỉ nền'); await put('satur', -100); await put('bright', -50); }], ['nen nhoe', async () => { open('part'); await chip('Chỉ nền'); await put('blur', 60); }],
+    ['nguoi', async () => { open('part'); await chip('Chỉ người'); await chip('Xem vùng được chỉnh'); }], ['tron', async () => { open('window'); await chip('Tròn'); await chip('Chỉnh bên ngoài'); await put('bright', -80); }],
+    ['dai', async () => { open('window'); await chip('Dải chuyển'); await put('temp', -100); await put('bright', -60); }], ['hut', async () => { open('key'); await chip('Hút màu'); await touch(0.35, 0.8); say('picked ' + $('.swatch')?.style.background); await put('satur', -100); }]];
+  const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 2130 }), ctx = c.getContext('2d');
+  for (const [i, [name, act]] of all.entries()) {
+    try { $('#grade-reset').click(); await nap(150); await act(); await nap(900); } catch (e) { say(`tint ${name}: ${e.message}`); }
+    const img = new Image(); img.src = await grab(); await img.decode();
+    ctx.drawImage(img, i % 4 * 300, Math.floor(i / 4) * 533, 300, 533); ctx.font = '30px sans-serif'; ctx.fillStyle = '#ff0'; ctx.fillText(name, i % 4 * 300 + 6, Math.floor(i / 4) * 533 + 32);
+    if (name === 'nguoi') { $('#grade-done').click(); $('#grade-tool').click(); await nap(100); } // which ends the showing
+  }
+  await shot('panel');
+  c.style.cssText = 'position:fixed;inset:0;margin:auto;width:100%;z-index:99;background:#000'; document.body.append(c); await nap(300); await shot('tints'); c.remove();
+  $('#grade-reset').click(); await nap(200); $('#grade-done').click(); await nap(300);
 };

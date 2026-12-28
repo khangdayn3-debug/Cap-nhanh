@@ -2,14 +2,19 @@
 // colours (a 3D LUT), so the phone applies all of it in one step; what looks at neighbours or at the place is told apart.
 export const CUBE = 25; // points per side of the table
 
-// [key, name, least, most]; 'hsl' and 'curve' open their own dials
+// [key, name, least, most]; those without numbers open their own dials. `part`, `window` and `key` say where the others apply
 export const CONTROLS = [
-  ['bright', 'Độ sáng', -100, 100], ['contrast', 'Tương phản', -100, 100], ['satur', 'Độ bão hoà', -100, 100], ['glare', 'Độ chói', -100, 100],
+  ['bright', 'Độ sáng', -100, 100], ['contrast', 'Tương phản', -100, 100], ['satur', 'Độ bão hoà', -100, 100], ['vibrance', 'Độ tươi màu', -100, 100],
+  ['glow', 'Glow', 0, 100], ['halation', 'Halation', 0, 100], ['mist', 'Sương mịn', 0, 100], ['skin', 'Mịn da', 0, 100], ['blur', 'Làm nhoè', 0, 100],
+  ['part', 'Người / nền'], ['window', 'Vùng chỉnh'], ['key', 'Hút màu'], ['glare', 'Độ chói', -100, 100],
   ['sharpen', 'Làm sắc nét', 0, 100], ['clarity', 'Độ rõ nét', 0, 100], ['hsl', 'HSL'], ['curve', 'Đồ thị'], ['highlight', 'Điểm nhấn', -100, 100],
   ['shadow', 'Vùng tối', -100, 100], ['white', 'Vùng sáng nhất', -100, 100], ['black', 'Vùng tối nhất', -100, 100], ['temp', 'Nhiệt độ màu', -100, 100],
-  ['tint', 'Tông màu', -100, 100], ['fade', 'Làm mờ', 0, 100], ['vignette', 'Viền mờ dần', 0, 100], ['grain', 'Hạt', 0, 100]
+  ['tint', 'Tông màu', -100, 100], ['fade', 'Làm mờ', 0, 100], ['vignette', 'Viền mờ dần', 0, 100], ['grain', 'Hạt', 0, 100],
+  ['fringe', 'Tách màu viền', 0, 100]
 ];
-const PLACED = ['sharpen', 'clarity', 'vignette', 'grain']; // not in the table
+const PLACED = ['sharpen', 'clarity', 'vignette', 'grain', 'glow', 'halation', 'mist', 'skin', 'blur', 'fringe']; // not in the table
+export const GLOW = { size: 40, from: 55 }; // how far it spreads and which light glows, unless told
+export const WINDOW = { shape: 'round', x: 0.5, y: 0.4, w: 60, h: 40, turn: 0, soft: 40 }; // centre in parts of the frame, the rest in percent and degrees
 export const HUES = [['#ff4438', 0], ['#ff9f1a', 30], ['#ffe234', 60], ['#3ed657', 120], ['#2fd9d0', 180], ['#3b82f6', 225], ['#9b5cf6', 270], ['#f254c8', 315]];
 export const STRAIGHT = [0, 0.25, 0.5, 0.75, 1];
 
@@ -22,7 +27,24 @@ const hued = h => h?.some(x => x?.some(Boolean));
 export const tinted = a => !!(a.lut && (a.strength ?? 100) || hued(a.hsl) || curved(a.curve) || CONTROLS.some(([k, , min]) => min !== undefined && !PLACED.includes(k) && a[k]));
 export const changes = a => !!a && (tinted(a) || PLACED.some(k => a[k]));
 /** The effects that are not in the table, 0 to 1. */
-export const placed = a => Object.fromEntries(PLACED.filter(k => a[k]).map(k => [k, a[k] / 100]));
+export const placed = a => ({ ...Object.fromEntries(PLACED.filter(k => a[k]).map(k => [k, a[k] / 100])),
+  ...(a.glow && { glowSize: (a.glowSize ?? GLOW.size) / 100, glowFrom: (a.glowFrom ?? GLOW.from) / 100, ...(a.glowHue !== undefined && { glowTint: fromHsl(HUES[a.glowHue][1], 1, 0.6) }) }) });
+/** What the table is made of. */
+export const inTable = a => Object.fromEntries(Object.entries(a).filter(([k]) => ['lut', 'strength', 'hsl', 'curve'].includes(k) || CONTROLS.some(([c, , min]) => c === k && min !== undefined) && !PLACED.includes(k)));
+export const limited = a => !!(a?.part || a?.window || a?.key);
+
+const fades = (x, from, to) => { const t = clamp((x - from) / (to - from)); return 1 - t * t * (3 - 2 * t); }; // 1 before `from`, 0 after `to`
+/** How much a colour is like the one that was picked, 0 to 1. Its tint counts far more than its light, so that folds and shadows belong to it. */
+export function match([r, g, b], { rgb, wide = 30, soft = 40 }) {
+  const place = (r, g, b) => { const y = luma(r, g, b); return [(r - y) / (y + 0.1), (b - y) / (y + 0.1), y]; };
+  const p = place(r, g, b), q = place(...rgb), far = Math.hypot(p[0] - q[0], p[1] - q[1], (p[2] - q[2]) * 0.3), near = 0.03 + wide / 100 * 1.2;
+  return fades(far, near, near * (1.05 + soft / 100));
+}
+/** Whether a colour can be that of skin, 0 to 1: people of every tone lie close together once the light is left out. */
+export function skin([r, g, b]) {
+  const y = 0.299 * r + 0.587 * g + 0.114 * b;
+  return fades(Math.hypot(((b - y) * 0.564 + 0.1) / 0.1, ((r - y) * 0.713 - 0.1) / 0.08), 0.8, 1.4) * (1 - fades(y, 0.08, 0.2));
+}
 
 /** A smooth curve through five points, evenly spread from 0 to 1, that never overshoots between two of them. */
 export function bend(points, x) {
@@ -66,6 +88,7 @@ export function colour([r, g, b], a, lut) {
   }
   if (curved(a.curve)) all((x, i) => bend(a.curve['rgb'[i]], bend(a.curve.all, x)));
   if (a.satur) { const y = luma(r, g, b), k = 1 + v('satur'); all(x => y + (x - y) * k); }
+  if (a.vibrance) { const y = luma(r, g, b), k = 1 + v('vibrance') * (1 - Math.max(r, g, b) + Math.min(r, g, b)) ** 1.5 * (v('vibrance') > 0 ? 1.2 - 0.7 * skin([r, g, b]) : 1); all(x => y + (x - y) * k); } // pale colours first, skin least
   if (hued(a.hsl)) [r, g, b] = hslShift(r, g, b, a.hsl);
   if (a.fade) { const k = v('fade'); all(x => x * (1 - 0.25 * k) + 0.16 * k); }
   if (lut) { const k = (a.strength ?? 100) / 100, to = lookUp(lut, r, g, b); all((x, i) => x + (to[i] - x) * k); }
@@ -73,11 +96,13 @@ export function colour([r, g, b], a, lut) {
 }
 
 /** The table as the iPhone wants it: RGBA floats, red changing fastest. */
-export function cube(a, lut, n = CUBE) {
+export const cube = (a, lut, n) => tableFor(rgb => colour(rgb, a, lut), n);
+/** The same for any rule: rgb => rgb. */
+export function tableFor(rule, n = CUBE) {
   const out = new Float32Array(n * n * n * 4);
   let at = 0;
   for (let b = 0; b < n; b++) for (let g = 0; g < n; g++) for (let r = 0; r < n; r++) {
-    out.set(colour([r / (n - 1), g / (n - 1), b / (n - 1)], a, lut), at);
+    out.set(rule([r / (n - 1), g / (n - 1), b / (n - 1)]), at);
     out[at + 3] = 1;
     at += 4;
   }

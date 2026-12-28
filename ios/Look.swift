@@ -19,9 +19,14 @@ struct Plan: Decodable {
 
 /** Colour adjustments (grade.js): tables of colours by name, and where each applies, in order. */
 struct Grade: Decodable {
-    struct Span: Decodable { let start, end: Double; let cube: String?; let sharpen, clarity, vignette, grain: Double? }
+    struct Span: Decodable { 
+        let start, end: Double
+        let cube: String?; let sharpen, clarity, vignette, grain, glow, glowSize, glowFrom, halation, mist, skin, blur, fringe: Double?; let glowTint: [Double]?
+        let part: String?, window: Window?, key: String?, show: Bool? // where it applies
+    }
+    struct Window: Decodable { let shape: String; let x, y, w, h, turn, soft: Double; let out: Bool? }
     let side: Int
-    let cubes: [String: Data]
+    let cubes: [String: Data] // of colours; those of `key` and "skin" are white where the colour is meant
     let spans: [Span]
 }
 
@@ -75,7 +80,8 @@ final class Painter {
     private let W: Double, H: Double, full: CGRect
     private var kept: (shot: Int, picture: CIImage)?
     private var letters: (screen: Int, pictures: [String: CIImage]) = (-1, [:]) // only of the caption on show: all of them would fill the memory
-    private let people = VNGeneratePersonSegmentationRequest(), follow = VNSequenceRequestHandler()
+    private var plain: CIImage?, people: CIImage?? // the picture on show before any adjustment; who is in it, once somebody asked
+    private let search = VNGeneratePersonSegmentationRequest(), follow = VNSequenceRequestHandler()
 
     private let lock = NSLock()
     private var colors: Grade?
@@ -87,8 +93,8 @@ final class Painter {
         colors = plan.grade
         W = Double(plan.width); H = Double(plan.height)
         full = CGRect(x: 0, y: 0, width: plan.width, height: plan.height)
-        people.qualityLevel = .balanced
-        people.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        search.qualityLevel = .balanced
+        search.outputPixelFormat = kCVPixelFormatType_OneComponent8
     }
 
     /// The whole frame at t. `picture`: what the file of shot i shows then.
@@ -101,6 +107,7 @@ final class Painter {
             out = filled(now, zoom).composited(over: black)
             if let (kind, x, secs) = crossing(i, t) { out = crossed(out, kind, x, secs) }
         }
+        lock.withLock { plain = out }; people = nil
         return captions(t, over: graded(t, out)) // captions keep their own colours
     }
 
@@ -108,11 +115,44 @@ final class Painter {
         guard let grade else { return picture }
         var out = picture
         for s in grade.spans where t >= s.start && t < s.end {
+            let before = out
+            var place: CIImage? // where it applies, white on black; nil is everywhere
+            func within(_ m: CIImage) { place = place.map { m.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? m }
+            if let part = s.part {
+                guard let person = someone() else { continue } // the phone cannot tell: better nothing than the wrong half
+                within(part == "back" ? turned(person) : person)
+            }
+            if let w = s.window { within(shape(w)) }
+            if let name = s.key, let table = grade.cubes[name] { within(soft(looked(before, table, grade.side), W / 400)) }
+
+            if let k = s.skin, let table = grade.cubes["skin"] { out = smoothed(out, k, looked(before, table, grade.side)) }
             if let name = s.cube, let table = grade.cubes[name] {
                 out = out.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": grade.side, "inputCubeData": table])
             }
+            if let k = s.blur { out = s.part == "back" ? alone(out, W * 0.04 * k) : soft(out, W * 0.04 * k) }
             if let k = s.clarity { out = out.clampedToExtent().applyingFilter("CIUnsharpMask", parameters: ["inputRadius": W / 40, "inputIntensity": k * 0.8]).cropped(to: full) }
             if let k = s.sharpen { out = out.clampedToExtent().applyingFilter("CISharpenLuminance", parameters: ["inputSharpness": k * 1.5, "inputRadius": W / 600]).cropped(to: full) }
+            if let k = s.mist { out = screened(mixed(out, soft(out, W / 30), 0.4 * k), soft(bright(out, 0.45), W / 14), 0.45 * k) }
+            if let k = s.halation { // light that went through the film and came back red
+                let red = bright(out, 0.6).applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 0.4, y: 0.5, z: 0.1, w: 0), "inputGVector": CIVector(x: 0.1, y: 0.14, z: 0.02, w: 0), "inputBVector": CIVector(x: 0.02, y: 0.03, z: 0.01, w: 0)])
+                out = screened(out, soft(red, W / 45), 1.5 * k)
+            }
+            if let k = s.glow {
+                let far = W * (0.008 + 0.09 * (s.glowSize ?? 0.4)), light = bright(out, s.glowFrom ?? 0.55)
+                var halo = mixed(soft(light, far), soft(light, far * 0.3), 0.4)
+                if let c = s.glowTint, c.count == 3 {
+                    func from(_ v: Double) -> CIVector { CIVector(x: 0.35 * v, y: 0.5 * v, z: 0.15 * v, w: 0) }
+                    halo = halo.applyingFilter("CIColorMatrix", parameters: ["inputRVector": from(c[0]), "inputGVector": from(c[1]), "inputBVector": from(c[2])])
+                }
+                out = screened(out, halo, 1.6 * k)
+            }
+            if let k = s.fringe { // the lens draws every colour a little larger
+                func only(_ r: Double, _ g: Double, _ b: Double, _ size: Double) -> CIImage {
+                    out.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: r, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: g, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: b, w: 0)])
+                        .transformed(by: CGAffineTransform(translationX: W / 2, y: H / 2).scaledBy(x: size, y: size).translatedBy(x: -W / 2, y: -H / 2)).cropped(to: full)
+                }
+                out = [only(0, 1, 0, 1 + 0.011 * k), only(0, 0, 1, 1)].reduce(only(1, 0, 0, 1 + 0.022 * k)) { $1.applyingFilter("CIMaximumCompositing", parameters: [kCIInputBackgroundImageKey: $0]) }
+            }
             if let k = s.vignette {
                 let edge = CIFilter.radialGradient(), far = Float(hypot(W, H) / 2)
                 edge.center = CGPoint(x: W / 2, y: H / 2); edge.radius0 = far * 0.45; edge.radius1 = far
@@ -127,7 +167,69 @@ final class Painter {
                 out = grey.cropped(to: full).applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: full)
             }
         }
+            if s.show == true { out = before }
+            guard let place else { continue }
+            let rest = s.show == true ? before.applyingFilter("CIColorControls", parameters: ["inputSaturation": 0, "inputBrightness": -0.35]) : before
+            out = out.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: rest, kCIInputMaskImageKey: place]).cropped(to: full)
+        }
         return out
+    }
+
+    // MARK: what the colour effects are made of
+
+    private func looked(_ image: CIImage, _ table: Data, _ side: Int) -> CIImage {
+        image.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": side, "inputCubeData": table])
+    }
+    /// Blurred. A wide blur is made of a small picture: it looks the same and takes a fraction of the time.
+    private func soft(_ image: CIImage, _ radius: Double) -> CIImage {
+        guard radius > 0.3 else { return image }
+        let k = min(1, max(0.125, 6 / radius))
+        let small = k == 1 ? image : image.transformed(by: CGAffineTransform(scaleX: k, y: k), highQualityDownsample: true)
+        let edge = small.extent.insetBy(dx: k == 1 ? 0 : 1, dy: k == 1 ? 0 : 1).integral // the outermost points of a small picture are half see-through
+        let out = small.cropped(to: edge).clampedToExtent().applyingGaussianBlur(sigma: radius * k)
+        return (k == 1 ? out : out.transformed(by: CGAffineTransform(scaleX: 1 / k, y: 1 / k))).cropped(to: full)
+    }
+    /// Only the light above `from`, 0 to 1, black below.
+    private func bright(_ image: CIImage, _ from: Double) -> CIImage {
+        let k = 1 / max(0.05, 1 - from), low = CGFloat(-from * k)
+        return image.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0), "inputBiasVector": CIVector(x: low, y: low, z: low, w: 0)]).applyingFilter("CIColorClamp")
+    }
+    private func mixed(_ a: CIImage, _ b: CIImage, _ k: Double) -> CIImage { faded(b, min(1, k)).composited(over: a) }
+    private func screened(_ image: CIImage, _ light: CIImage, _ k: Double) -> CIImage {
+        let lit = light.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0)]).applyingFilter("CIColorClamp")
+        return lit.applyingFilter("CIScreenBlendMode", parameters: [kCIInputBackgroundImageKey: image]).cropped(to: full)
+    }
+    private func turned(_ mask: CIImage) -> CIImage { mask.applyingFilter("CIColorInvert").cropped(to: full) }
+    /// The background blurred without the person, whose colours would run out into it.
+    private func alone(_ image: CIImage, _ radius: Double) -> CIImage {
+        guard let person = someone() else { return image }
+        let hole = image.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: CIImage(color: .clear).cropped(to: full), kCIInputMaskImageKey: turned(person)])
+        let whole = soft(hole, radius).applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1)]) // what is left there as an opaque picture
+        return whole.cropped(to: full)
+    }
+    /// Skin without its small unevenness: only where it differs little from its surroundings, so that eyes, brows and hair stay.
+    private func smoothed(_ image: CIImage, _ k: Double, _ skin: CIImage) -> CIImage {
+        let even = soft(image, W / 110), gap = image.applyingFilter("CIDifferenceBlendMode", parameters: [kCIInputBackgroundImageKey: even])
+        let calm = soft(gap.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: -3, y: -6, z: -1, w: 0), "inputGVector": CIVector(x: -3, y: -6, z: -1, w: 0), "inputBVector": CIVector(x: -3, y: -6, z: -1, w: 0), "inputBiasVector": CIVector(x: 1.4, y: 1.4, z: 1.4, w: 0)]).applyingFilter("CIColorClamp"), W / 400)
+        var place = calm.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: soft(skin, W / 200)])
+        if let person = someone() { place = place.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: person]) }
+        return mixed(image, even, 0.85 * k).applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: place]).cropped(to: full)
+    }
+    /// The window as a mask.
+    private func shape(_ w: Grade.Window) -> CIImage {
+        let out: CIImage, turn = w.turn * .pi / 180, x = w.x * W, y = H - w.y * H
+        if w.shape == "round" {
+            let f = CIFilter.radialGradient()
+            f.center = .zero; f.radius0 = Float(1000 * (1 - w.soft * 0.98)); f.radius1 = 1010
+            f.color0 = .white; f.color1 = .black
+            out = f.outputImage!.transformed(by: CGAffineTransform(translationX: x, y: y).rotated(by: -turn).scaledBy(x: max(0.01, w.w) * W / 2000, y: max(0.01, w.h) * H / 2000))
+        } else {
+            let f = CIFilter.linearGradient(), far = max(0.005, w.soft) * H
+            f.point0 = CGPoint(x: x, y: y); f.point1 = CGPoint(x: x - sin(turn) * far, y: y - cos(turn) * far)
+            f.color0 = .white; f.color1 = .black
+            out = f.outputImage!
+        }
+        return w.out == true ? turned(out.cropped(to: full)) : out.cropped(to: full)
     }
 
     private func zoom(_ t: Double) -> Double {
@@ -262,7 +364,7 @@ final class Painter {
                 sheet = shown.composited(over: sheet)
             } }
         }
-        if s.behind == true, let person = person(base) {
+        if s.behind == true, let person = someone() {
             let f = CIFilter.blendWithMask()
             f.inputImage = CIImage.empty(); f.backgroundImage = sheet; f.maskImage = person
             if let cut = f.outputImage { sheet = cut.cropped(to: full) }
@@ -314,10 +416,28 @@ final class Painter {
         return out
     }
 
-    /// Where the speaker is: white on black, as large as the frame. Nil when the phone cannot tell.
-    private func person(_ base: CIImage) -> CIImage? {
-        guard (try? follow.perform([people], on: base)) != nil, let mask = people.results?.first?.pixelBuffer else { return nil }
+    /// The colour of the picture at a place, in parts of the frame, before any adjustment.
+    func taste(_ x: Double, _ y: Double) -> [Double]? {
+        guard let image = lock.withLock({ plain }) else { return nil }
+        let r = W / 100, spot = CGRect(x: x * W - r, y: H - y * H - r, width: 2 * r, height: 2 * r).intersection(full)
+        guard !spot.isEmpty else { return nil }
+        let one = image.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: spot)])
+        var dot = [UInt8](repeating: 0, count: 4)
+        ink.render(one, toBitmap: &dot, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+        return dot.prefix(3).map { Double($0) / 255 }
+    }
+
+    /// Where the speaker is: white on black, as large as the frame. Nil when the phone cannot tell. Looked for once a frame, before the colours are changed.
+    private func someone() -> CIImage? {
+        if let people { return people }
+        let found = person(lock.withLock { plain })
+        people = .some(found)
+        return found
+    }
+    private func person(_ base: CIImage?) -> CIImage? {
+        guard let base, (try? follow.perform([search], on: base)) != nil, let mask = search.results?.first?.pixelBuffer else { return nil }
         let image = CIImage(cvPixelBuffer: mask, options: [.colorSpace: NSNull()])
-        return image.transformed(by: CGAffineTransform(scaleX: W / image.extent.width, y: H / image.extent.height))
+        let red = CIVector(x: 1, y: 0, z: 0, w: 0)
+        return image.transformed(by: CGAffineTransform(scaleX: W / image.extent.width, y: H / image.extent.height)).applyingFilter("CIColorMatrix", parameters: ["inputRVector": red, "inputGVector": red, "inputBVector": red])
     }
 }

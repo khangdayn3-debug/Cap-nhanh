@@ -41,6 +41,8 @@ final class Stage: UIView {
         redraw()
     }
 
+    func taste(_ x: Double, _ y: Double) -> [Double]? { painter?.taste(x, y) }
+
     /// Takes over an edit and shows it at t. Returns false when a later one took its place meanwhile.
     func load(_ plan: Plan, at t: Double, play: Bool) async throws -> Bool {
         turn += 1
