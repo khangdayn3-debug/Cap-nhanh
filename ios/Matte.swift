@@ -44,8 +44,7 @@ final class Matte {
     private func model() -> MLModel? {
         if !live { return Matte.load(name) }
         if let m = Matte.lock.withLock({ Matte.models[name] }) { return m }
-        let name = name
-        DispatchQueue.global(qos: .userInitiated).async { if Matte.load(name) != nil { Matte.ready() } }
+        DispatchQueue.global(qos: .userInitiated).async { [name] in if Matte.load(name) != nil { Matte.ready() } }
         return nil
     }
 
@@ -73,7 +72,7 @@ final class Matte {
             states = [:]
             for (i, (depth, part)) in [(16, 5), (32, 10), (64, 20), (128, 40)].enumerated() { // it looks at two fifths of the size, halved again and again
                 guard let zero = try? MLMultiArray(shape: [1, depth, Int(size.height) / part, Int(size.width) / part].map { NSNumber(value: $0) }, dataType: .float16) else { return nil }
-                zero.withUnsafeMutableBytes { b, _ in b.initializeMemory(as: UInt8.self, repeating: 0) }
+                _ = zero.withUnsafeMutableBytes { b, _ in b.initializeMemory(as: UInt8.self, repeating: 0) }
                 states["r\(i + 1)i"] = MLFeatureValue(multiArray: zero)
             }
         }
