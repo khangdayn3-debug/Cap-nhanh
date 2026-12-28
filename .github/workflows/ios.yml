@@ -6,7 +6,7 @@ concurrency: { group: ios, cancel-in-progress: true }
 jobs:
   build:
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
       - name: Page
@@ -14,7 +14,7 @@ jobs:
         run: mkdir -p out && { npm ci --no-audit --no-fund && npm run build; } 2>&1 | tail -5 | tee out/build.log
       - name: Engine
         run: bash ios/engine.sh engine
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: matte
         with: { path: matte, key: "matte-${{ hashFiles('ios/matte.*') }}" }
       - uses: actions/setup-python@v6
@@ -23,13 +23,19 @@ jobs:
       - name: Matte
         if: steps.matte.outputs.cache-hit != 'true'
         shell: bash
+        timeout-minutes: 12
         run: bash ios/matte.sh matte 2>&1 | grep -v "Running\|it/s\|passes\|ops/s" | tail -40 | tee -a out/build.log
+      - uses: actions/cache/save@v4
+        if: steps.matte.outputs.cache-hit != 'true'
+        with: { path: matte, key: "matte-${{ hashFiles('ios/matte.*') }}" }
       - name: IPA
         shell: bash
         run: |
           { bash ios/build.sh iphoneos "$PWD/Payload" && ls Payload/CapNhanh.app/Frameworks/whisper.framework && codesign -dv Payload/CapNhanh.app && zip -qry out/CapNhanh.ipa Payload; } 2>&1 | grep -v "^ *[|~^0-9 ]*$" | tee -a out/build.log
       - name: Paint
         shell: bash
+        timeout-minutes: 8
+        continue-on-error: true
         run: |
           { node ios/try/paint/plans.mjs > plans.json && swiftc -O -swift-version 5 ios/{Look,Film,Log,Matte,Track}.swift ios/try/paint/main.swift -o paint && cp -R matte/Matte.mlmodelc ios/blank.mov . && ./paint plans.json ios/try/photo.png out; } 2>&1 | grep -v "warning:\|^ *[0-9]* |\|^\[#" | tail -120 | tee out/paint.log || true
       - name: Try it
@@ -57,5 +63,6 @@ jobs:
       - name: Hand over
         if: always()
         run: |
-          cd out && git init -q -b ios-out && git add -A && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Build of ${{ github.sha }}: ${{ job.status }}"
+          cd out; ls -la | tee -a build.log; [ $(stat -f %z CapNhanh.ipa || echo 0) -gt 90000000 ] && { split -b 90m CapNhanh.ipa CapNhanh.ipa.; rm CapNhanh.ipa; } # GitHub takes no file above 100 MB
+          git init -q -b ios-out && git add -A && git -c user.name=build -c user.email=build@users.noreply.github.com commit -qm "Build of ${{ github.sha }}: ${{ job.status }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ios-out
