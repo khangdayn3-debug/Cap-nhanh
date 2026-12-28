@@ -166,7 +166,6 @@ final class Painter {
                     "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: 0.5 - k * 0.25, y: 0.5 - k * 0.25, z: 0.5 - k * 0.25, w: 1)])
                 out = grey.cropped(to: full).applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: full)
             }
-        }
             if s.show == true { out = before }
             guard let place else { continue }
             let rest = s.show == true ? before.applyingFilter("CIColorControls", parameters: ["inputSaturation": 0, "inputBrightness": -0.35]) : before
