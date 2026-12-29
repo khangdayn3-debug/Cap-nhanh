@@ -70,6 +70,8 @@ export function makeFilm(video, fileOf, on) {
     grade(next) { const text = JSON.stringify(next); if (text !== colored) { colored = text; colors = next; call('grade', { grade: next }).then(() => on.draw(), () => {}); } },
     /** The colour of the picture before any adjustment at a place, in parts of the frame. */
     taste: (x, y) => call('taste', { x, y }),
+    /** The address of the picture on show, before the adjustments and without captions. */
+    still: () => call('grab', { w: 300, kind: 'plain' }),
     /** The path of what is in the window `w` now, through the film from one second to another. */
     async follow(w, from, to, told) {
       hear('following', told);

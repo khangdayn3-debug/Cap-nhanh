@@ -112,9 +112,10 @@ final class Stage: UIView {
     func clear() { turn += 1; painter = nil; colors = nil; going = false; player.pause(); player.replaceCurrentItem(with: nil); last.image = nil; Compositor.shown = nil; Source.forget() }
 
     /// The picture on show, without the page's captions.
-    func grab(width: CGFloat) -> String? {
-        guard let shown = Compositor.shown else { return nil }
-        let image = CIImage(cvPixelBuffer: shown, options: [.colorSpace: NSNull()]), k = width / image.extent.width
+    /// `plain`: before the adjustments and without captions.
+    func grab(width: CGFloat, plain: Bool = false) -> String? {
+        guard let image = plain ? painter?.untouched : Compositor.shown.map({ CIImage(cvPixelBuffer: $0, options: [.colorSpace: NSNull()]) }) else { return nil }
+        let k = width / image.extent.width
         let small = image.transformed(by: CGAffineTransform(scaleX: k, y: k), highQualityDownsample: true)
         return ink.createCGImage(small, from: small.extent.integral).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }.map { "data:image/jpeg;base64," + $0.base64EncodedString() }
     }

@@ -85,6 +85,12 @@ const tints = async (say, shot, go, nap) => {
   const flat = await grab(), pick = async v => { $('#lut').value = v; $('#lut').dispatchEvent(new Event('change')); await nap(900); return grab(); };
   await pick('delog:'); // on a photo it does nothing: only recordings can be log
   open('log'); await nap(100); say(`delog: ${$('#lut').selectedOptions[0].text}, dials ${document.querySelectorAll('#grade-extra input[type=range]').length}, off again: ${await pick('') === flat ? 'as before' : 'NOT as before'}`); await pick('delog:'); await shot('log'); await pick('');
+  { // the colours of a picture: a warm, dark one made here
+    const p = Object.assign(document.createElement('canvas'), { width: 300, height: 400 }), x = p.getContext('2d'), sky = x.createLinearGradient(0, 0, 0, 400); sky.addColorStop(0, '#275a7f'); sky.addColorStop(0.5, '#d6d4bc'); sky.addColorStop(0.7, '#be916b'); sky.addColorStop(1, '#2a1c14'); x.fillStyle = sky; x.fillRect(0, 0, 300, 400);
+    const d = new DataTransfer(); d.items.add(new File([await new Promise(r => p.toBlob(r))], 'mau.png', { type: 'image/png' })); $('#lut-picture').files = d.files; $('#lut-picture').dispatchEvent(new Event('change'));
+    for (let i = 0; i < 40 && !$('#lut').value; i++) await nap(250);
+    await nap(900); say(`like a picture: ${$('#lut').value || 'NOTHING'}, ${await grab() === flat ? 'THE SAME' : 'another picture'}, ${$('#lut-note').textContent}${$('#status-text').textContent}`); $('#lut').scrollIntoView(); await shot('like');
+  }
   $('#grade-done').click(); document.querySelector('#tools [data-presets]').click(); await nap(300); await shot('preset'); $('#presets-close').click(); $('#grade-tool').click(); await nap(200);
   c.style.cssText = 'position:fixed;inset:0;margin:auto;width:100%;z-index:99;background:#000'; document.body.append(c); await nap(300); await shot('tints'); c.remove();
   $('#grade-reset').click(); await nap(200); $('#grade-done').click(); await nap(300);

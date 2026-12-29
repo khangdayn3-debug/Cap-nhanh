@@ -1,5 +1,6 @@
 // The panel of colour adjustments, and the plan of colours the iPhone app paints with.
-import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged } from './color.js';
+import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour } from './color.js';
+import { likeness, colours } from './like.js';
 import { grades, addLayer, lanes } from './timeline.js';
 
 const $ = s => document.querySelector(s), make = (tag, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
@@ -32,6 +33,14 @@ function addLut(name, { size, data }) {
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   localStorage.setItem('luts', JSON.stringify({ ...stored(), [name]: { size, data: btoa(text), deep: true } }));
   known.delete(name);
+}
+function dropLut(name) { const left = stored(); delete left[name]; localStorage.setItem('luts', JSON.stringify(left)); known.delete(name); made.clear(); }
+/** The points of a picture, made small. */
+async function pointsOf(url) {
+  const img = new Image(); img.src = url; await img.decode();
+  const k = Math.min(1, 640 / Math.max(img.naturalWidth, img.naturalHeight)), c = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) }), ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  return ctx.getImageData(0, 0, c.width, c.height);
 }
 
 /* ---------- the plan ---------- */
@@ -70,9 +79,10 @@ export function gradePlan(edit, show, quick) {
 /**
  * `edit()`, `time()`, `sel()` (the chosen piece), `length()`; `preview(quick)` shows the edit as it is now; `commit()` keeps it;
  * `choose(sel)` chooses on the strip; `fail(text)`; `redraw()` draws what lies over the picture; `bare(on)` shows it without colours; `taste(x, y)` is the colour of the picture there;
- * `follow(window, from, to, told)` finds the path of what is in the window; `log()`: whether the video is a log recording.
+ * `follow(window, from, to, told)` finds the path of what is in the window; `log()`: whether the video is a log recording;
+ * `still()`: the address of the picture on show before the adjustments.
  */
-export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log }) {
+export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow }) {
   const box = $('#grade'), dial = $('#grade-value'), name = $('#grade-name'), extra = $('#grade-extra'), rail = $('#grade-controls');
   let control = 'bright', hue = 0, channel = 'all', waiting = 0, seen = false, aiming = false, copied = null, plain = false, chasing = null; // seen: the place is shown; aiming: the next tap on the picture picks a colour
 
@@ -194,6 +204,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     const select = $('#lut');
     select.replaceChildren(new Option('Không dùng LUT', ''), new Option(DELOG, 'delog:'), ...list.map(n => new Option(n, n)));
     select.value = list.includes(now.lut) ? now.lut : logged(now) ? 'delog:' : '';
+    $('#lut-drop').hidden = !list.includes(now.lut);
     $('#lut-strength').replaceChildren(...(now.lut ? [slider('Độ mạnh LUT', now.strength ?? 100, 0, 100, (c, v) => { c.strength = v; })] : []));
     dial.replaceChildren(...(info[2] === undefined ? [] : [slider(info[1], now[control] || 0, info[2], info[3], (c, v) => { c[control] = v; })]));
     extra.replaceChildren();
@@ -228,6 +239,30 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     return b;
   }));
   $('#lut').onchange = e => { const v = e.target.value; set(c => { if (v && v !== 'delog:') { c.lut = v; return; } if (v) c.log = { ...c.log, mode: 'on' }; else if (!c.lut) delete c.log; delete c.lut; delete c.strength; }); done(); };
+  const tell = text => { $('#lut-note').textContent = text; $('#lut-note').hidden = !text; };
+  $('#lut-drop').onclick = () => { const name = color().lut; if (!name || !confirm(`Xoá LUT “${name}”? Mọi video đang dùng LUT này sẽ mất màu đó.`)) return; dropLut(name); set(c => { delete c.lut; delete c.strength; }); done(); };
+  $('#lut-photo').onclick = () => $('#lut-picture').click();
+  $('#lut-picture').onchange = async e => {
+    const [f] = e.target.files, button = $('#lut-photo'), url = f && URL.createObjectURL(f);
+    e.target.value = '';
+    if (!f) return;
+    button.disabled = true; tell('Đang so màu với ảnh…');
+    try {
+      const t = time(), flat = log() && !grades(edit()).some(g => t >= g.start && t < g.end && logged(g.color));
+      if (flat) { set(c => { c.log = { ...c.log, mode: 'on' }; }); done(); await new Promise(r => setTimeout(r, 1000)); } // a look is meant for ordinary colours, not for grey log
+      const now = await shownNow(), id = target()?.p;
+      if (!now) throw new Error('chưa lấy được khung hình đang xem.');
+      const from = colours(await pointsOf(now)), to = colours(await pointsOf(url));
+      if (from.length < 300 || to.length < 300) throw new Error('khung hình hoặc ảnh mẫu quá tối.');
+      if (target()?.p !== id) return tell(''); // something else is being adjusted by now
+      const { lut, strength, ...own } = inTable(color()), like = likeness(from.map(c => colour(c, own)), to); // the table comes after the dials of the same layer
+      let n = 1; while (stored()[`Theo ảnh ${n}`]) n++;
+      addLut(`Theo ảnh ${n}`, like); made.clear();
+      set(c => { c.lut = `Theo ảnh ${n}`; delete c.strength; }); done();
+      tell((flat ? 'Đã bật Delog trước khi lấy màu. ' : '') + (like.alike < 0.45 ? 'Ảnh mẫu khá khác cảnh này nên màu chỉ ngả nhẹ theo ảnh. Muốn giống hơn, dừng ở cảnh có màu gần với ảnh rồi tạo lại.' : 'Đã tạo màu theo ảnh. Kéo Độ mạnh LUT để tăng giảm.'));
+    } catch (err) { tell(''); fail('Không tạo được màu theo ảnh: ' + (err.name === 'QuotaExceededError' ? 'bộ nhớ LUT đã đầy, xoá bớt LUT cũ.' : err.name === 'EncodingError' ? 'không đọc được ảnh này.' : err.message)); }
+    finally { URL.revokeObjectURL(url); button.disabled = false; }
+  };
   $('#lut-add').onclick = () => $('#lut-file').click();
   $('#lut-file').onchange = async e => {
     const files = [...e.target.files];
@@ -298,7 +333,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   $('#grade-reset').onclick = () => { if (!target()) return; set(c => { for (const k of Object.keys(c)) delete c[k]; }); done(); };
   $('#grade-all').onclick = () => { const now = color(); for (const p of [...edit().main, ...edit().over]) if (!p.gap) p.color = structuredClone(now); done(); };
 
-  const open = on => { box.hidden = !on; $('#tools').hidden = on; aiming = false; $('#bare').hidden = !on; if (plain) see(false); if (seen) { seen = false; preview(); } show(); redraw(); };
+  const open = on => { box.hidden = !on; $('#tools').hidden = on; aiming = false; tell(''); $('#bare').hidden = !on; if (plain) see(false); if (seen) { seen = false; preview(); } show(); redraw(); };
   $('#grade-tool').onclick = () => open(box.hidden);
   $('#grade-done').onclick = () => open(false);
   return { show, outline, shown: () => seen ? color() : null, close: () => { if (!box.hidden) open(false); } };

@@ -1,5 +1,6 @@
 import { colour, changes, parseCube, cube, CONTROLS, STRAIGHT, match, skin, placed, inTable, limited, windowAt } from '../color.js';
 import * as presets from '../presets.js';
+import { likeness } from '../like.js';
 import { direct } from '../prompt.js';
 import assert from 'node:assert/strict';
 import { breakLines, makeCues, place, retime, drawCaption, dragged } from '../captions.js';
@@ -412,5 +413,16 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
   presets.wear(b, p);
   assert.deepEqual(b.adjust.map(l => [l.at, l.to, l.row, l.color]), [[0, 40, 0, { glow: 50, window: { shape: 'round' } }], [20, 20, 1, { bright: 9 }]], 'layers take their share, without the path of the old video');
   assert.deepEqual([b.main[0].color, b.loud, p.music, p.look], [{ satur: 20 }, 1.4, { sound: 'song', vol: 0.3, fall: 2 }, { style: 'story', autoZoom: true }]);
+}
+// the colours of a picture
+{
+  const grey = Array.from({ length: 400 }, (_, i) => Array(3).fill(0.1 + i / 500)), sky = Array.from({ length: 300 }, (_, i) => [0.4, 0.6 + i / 3000, 0.8]), face = Array.from({ length: 300 }, (_, i) => [0.8, 0.6 + i / 3000, 0.5]), from = [...grey, ...sky, ...face];
+  const near = (a, b, d) => a.every((v, i) => Math.abs(v - b[i]) < d), through = (c, lut) => colour(c, { lut: 'x' }, lut);
+  const same = likeness(from, from);
+  for (const c of [[0.5, 0.5, 0.5], [0.4, 0.65, 0.8], [0.8, 0.65, 0.5]]) assert.ok(near(through(c, same), c, 0.02), `the same picture changes nothing: ${through(c, same)}`);
+  const deep = likeness(from, [...grey, ...sky.map(([r, g, b]) => [r * 0.6, g * 0.8, b * 0.8]), ...face]), [r, , b] = through([0.4, 0.65, 0.8], deep);
+  assert.ok(r < 0.36 && b < 0.76 && near(through([0.8, 0.65, 0.5], deep), [0.8, 0.65, 0.5], 0.08), 'a deeper sky, the same face');
+  const dark = likeness(from, from.map(c => c.map(v => v * v)));
+  for (let i = 1, was = -1; i <= 100; i++) { const [, g] = through(Array(3).fill(i / 100), dark); assert.ok(g >= was - 1e-3, 'more light never turns darker'); was = g; }
 }
 console.log('colour and layers ok');

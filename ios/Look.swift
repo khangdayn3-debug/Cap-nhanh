@@ -102,6 +102,9 @@ final class Painter {
         matte = Matte(width: W, height: H, live: live)
     }
 
+    /// The picture on show before any adjustment, log already developed where that is wanted.
+    var untouched: CIImage? { lock.withLock { plain } }
+
     /// The whole frame at t. `picture`: what the file of shot i shows then.
     func frame(_ t: Double, shot i: Int, picture: CIImage?, code: Code = .plain) -> CIImage {
         if let picture { kept = (i, picture, code) }
