@@ -81,7 +81,10 @@ const tints = async (say, shot, go, nap) => {
   await shot('panel');
   const layers = () => document.querySelectorAll('.piece.adjust').length, before = layers();
   $('#grade-drop').click(); await nap(300); say(`layers ${before}, after deleting ${layers()}`);
-  open('part'); await nap(100); await shot('ground'); open('log'); await nap(100); await shot('log');
+  open('part'); await nap(100); await shot('ground'); $('#grade-reset').click(); await nap(700);
+  const flat = await grab(), pick = async v => { $('#lut').value = v; $('#lut').dispatchEvent(new Event('change')); await nap(900); return grab(); };
+  await pick('delog:'); // on a photo it does nothing: only recordings can be log
+  open('log'); await nap(100); say(`delog: ${$('#lut').selectedOptions[0].text}, dials ${document.querySelectorAll('#grade-extra input[type=range]').length}, off again: ${await pick('') === flat ? 'as before' : 'NOT as before'}`); await pick('delog:'); await shot('log'); await pick('');
   $('#grade-done').click(); document.querySelector('#tools [data-presets]').click(); await nap(300); await shot('preset'); $('#presets-close').click(); $('#grade-tool').click(); await nap(200);
   c.style.cssText = 'position:fixed;inset:0;margin:auto;width:100%;z-index:99;background:#000'; document.body.append(c); await nap(300); await shot('tints'); c.remove();
   $('#grade-reset').click(); await nap(200); $('#grade-done').click(); await nap(300);

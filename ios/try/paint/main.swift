@@ -89,13 +89,13 @@ for (codec, tag) in [(AVVideoCodecType.proRes422, "log"), (.hevc, "log"), (.hevc
         try await record(url, codec, tag, greys)
         let source = try await Source.of(url)
         print("\n\(url.lastPathComponent):", try await about(url), "| taken as", source.code, source.deep ? "deep" : "")
-        for (name, grade) in [("as it comes", "null"), ("kept as log", #"{"side":2,"cubes":{},"spans":[{"start":0,"end":9,"log":{"mode":"off"}}]}"#), ("2 stops up", #"{"side":2,"cubes":{},"spans":[{"start":0,"end":9,"log":{"ev":0.6667}}]}"#)] {
+        for (name, grade) in [("as it comes", "null"), ("delog", #"{"side":2,"cubes":{},"spans":[{"start":0,"end":9,"log":{"mode":"on"}}]}"#), ("2 stops up", #"{"side":2,"cubes":{},"spans":[{"start":0,"end":9,"log":{"mode":"on","ev":0.6667}}]}"#)] {
             let film = try await Film(plan(grade: grade), live: false) { $0 == "a" ? url : Bundle.main.bundleURL.appendingPathComponent($0) }, began = Date()
             try await film.export(to: done) { _ in }
             let (steps, shades) = try await rowOf(done)
             print("  \(name):", steps.map { String(format: "%.3f", $0) }.joined(separator: " "), "| shades of the ramp", shades, "|", try await about(done), String(format: "%.1f s", Date().timeIntervalSince(began)))
         }
-        if tag == "log" { print("  wanted:", (0..<10).map { i in let t = Log.table(.log, Log.Dials()), n = Log.side, p = Double(i) / 9 * Double(n - 1), k = Int(p.rounded()); return t.withUnsafeBytes { String(format: "%.3f", $0.bindMemory(to: Float.self)[(k * (1 + n + n * n)) * 4]) } }.joined(separator: " "), "(nearest points of the table)") }
+        if tag == "log" { print("  wanted of delog:", (0..<10).map { i in let t = Log.table(.log, Log.Dials()), n = Log.side, p = Double(i) / 9 * Double(n - 1), k = Int(p.rounded()); return t.withUnsafeBytes { String(format: "%.3f", $0.bindMemory(to: Float.self)[(k * (1 + n + n * n)) * 4]) } }.joined(separator: " "), "(nearest points of the table)") }
     } catch { print("  failed:", error) }
 }
 print("light of grey card", Log.light(0.4883, .log), "table made in", { let b = Date(); _ = Log.table(.log, Log.Dials(ev: 0.1)); return String(format: "%.0f ms", Date().timeIntervalSince(b) * 1000) }())

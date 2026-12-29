@@ -80,6 +80,7 @@ private let handParts: [[Double]] = [[-0.21, 0, 0.42, 3, 0], [0.27, 1.75, 0.4, 1
 final class Painter {
     let plan: Plan
     var stills: [Int: CIImage] = [:] // photos, by shot
+    var logged = false // whether there is a log recording among the files
     private let W: Double, H: Double, full: CGRect
     private var kept: (shot: Int, picture: CIImage, code: Code)?
     private var letters: (screen: Int, pictures: [String: CIImage]) = (-1, [:]) // only of the caption on show: all of them would fill the memory
@@ -108,19 +109,20 @@ final class Painter {
         let zoom = zoom(t), black = CIImage(color: .black).cropped(to: full)
         var out = black
         if let now {
-            let (mode, dials) = developing(t), code = stills[i] != nil || mode == "off" ? Code.plain : mode == "on" ? .log : kept?.code ?? .plain
-            out = Log.developed(filled(now, zoom), code, dials).composited(over: black)
+            // log stays as it was filmed until it is asked for; then the other files are left alone, unless no file says that it is log
+            let wanted = developing(t), own = stills[i] != nil ? Code.plain : kept?.code ?? .plain, code = own == .hlg ? own : wanted == nil || stills[i] != nil ? .plain : logged ? own : .log
+            out = Log.developed(filled(now, zoom), code, wanted ?? Log.Dials()).composited(over: black)
             if let (kind, x, secs) = crossing(i, t) { out = crossed(out, kind, x, secs) }
         }
         lock.withLock { plain = out }; people = nil; moment = (t, i)
         return captions(t, over: graded(t, out)) // captions keep their own colours
     }
 
-    private func developing(_ t: Double) -> (String?, Log.Dials) {
-        var mode: String?, d = Log.Dials()
-        for s in grade?.spans ?? [] where t >= s.start && t < s.end { if let l = s.log { mode = l.mode ?? mode; d.ev += l.ev ?? 0; d.warm += l.warm ?? 0; d.green += l.green ?? 0; d.bite += l.bite ?? 0 } }
+    private func developing(_ t: Double) -> Log.Dials? {
+        var on = false, d = Log.Dials()
+        for s in grade?.spans ?? [] where t >= s.start && t < s.end { if let l = s.log, l.mode == "on" { on = true; d.ev += l.ev ?? 0; d.warm += l.warm ?? 0; d.green += l.green ?? 0; d.bite += l.bite ?? 0 } }
         d.bite = max(-1, min(1, d.bite))
-        return (mode, d)
+        return on ? d : nil
     }
 
     private func graded(_ t: Double, _ picture: CIImage) -> CIImage {

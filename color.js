@@ -3,10 +3,10 @@
 export const CUBE = 33; // points per side of the table
 
 // [key, name, least, most]; those without numbers open their own dials. `part`, `window` and `key` say where the others apply;
-// `log`: { mode, ev, warm, green, bite } is how a log recording is developed, `ground` the colour that takes the place of the background
+// `log`: { mode, ev, warm, green, bite } is how a log recording is developed, once `mode` is 'on'; until then it stays as it was filmed, `ground` the colour that takes the place of the background
 export const CONTROLS = [
   ['bright', 'Độ sáng', -100, 100], ['contrast', 'Tương phản', -100, 100], ['satur', 'Độ bão hoà', -100, 100], ['vibrance', 'Độ tươi màu', -100, 100],
-  ['log', 'Apple Log'],
+  ['log', 'Delog'],
   ['glow', 'Glow', 0, 100], ['halation', 'Halation', 0, 100], ['mist', 'Sương mịn', 0, 100], ['skin', 'Mịn da', 0, 100], ['blur', 'Làm nhoè', 0, 100],
   ['part', 'Người / nền'], ['window', 'Vùng chỉnh'], ['key', 'Hút màu'], ['glare', 'Độ chói', -100, 100],
   ['sharpen', 'Làm sắc nét', 0, 100], ['clarity', 'Độ rõ nét', 0, 100], ['hsl', 'HSL'], ['curve', 'Đồ thị'], ['highlight', 'Điểm nhấn', -100, 100],
@@ -28,7 +28,7 @@ const hued = h => h?.some(x => x?.some(Boolean));
 /** Whether the table of colours changes anything. */
 export const tinted = a => !!(a.lut && (a.strength ?? 100) || hued(a.hsl) || curved(a.curve) || CONTROLS.some(([k, , min]) => min !== undefined && !PLACED.includes(k) && a[k]));
 export const changes = a => !!a && (tinted(a) || PLACED.some(k => a[k]) || a.ground || logged(a));
-export const logged = a => !!a?.log && Object.values(a.log).some(Boolean);
+export const logged = a => a?.log?.mode === 'on';
 /** The effects that are not in the table, 0 to 1. */
 export const placed = a => ({ ...Object.fromEntries(PLACED.filter(k => a[k]).map(k => [k, a[k] / 100])),
   ...(a.glow && { glowSize: (a.glowSize ?? GLOW.size) / 100, glowFrom: (a.glowFrom ?? GLOW.from) / 100, ...(a.glowHue !== undefined && { glowTint: fromHsl(HUES[a.glowHue][1], 1, 0.6) }) }) });

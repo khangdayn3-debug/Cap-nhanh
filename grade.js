@@ -18,6 +18,7 @@ const ICONS = { // 24 by 24, stroked
 };
 
 /* ---------- imported tables, kept on this device for every project ---------- */
+const DELOG = 'Delog Apple Log → Rec.709 (15 Pro Max)'; // stands among the tables, but is worked out from the light by ios/Log.swift, finer than any table
 const stored = () => { try { return JSON.parse(localStorage.getItem('luts')) || {}; } catch { return {}; } };
 const known = new Map();
 function lutOf(name) {
@@ -53,7 +54,7 @@ function table(key, make) {
  */
 export function gradePlan(edit, show, quick) {
   const side = quick ? 17 : CUBE, cubes = {}, all = grades(edit), rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
-  const first = all.filter(g => g.color.ground || logged(g.color)).map(({ start, end, color: { ground, log } }) => ({ start, end, ...(ground && { ground: rgb(ground) }), ...(log && { log: { ...log, ev: (log.ev || 0) / 100, warm: (log.warm || 0) / 100, green: (log.green || 0) / 100, bite: (log.bite || 0) / 100 } }) }));
+  const first = all.filter(g => g.color.ground || logged(g.color)).map(({ start, end, color: { ground, log } }) => ({ start, end, ...(ground && { ground: rgb(ground) }), ...(logged({ log }) && { log: { ...log, ev: (log.ev || 0) / 100, warm: (log.warm || 0) / 100, green: (log.green || 0) / 100, bite: (log.bite || 0) / 100 } }) }));
   const spans = all.filter(g => changes(g.color) || g.color === show && limited(show)).map(({ start, end, color }) => {
     const { part, window, key } = color, span = { start, end, ...placed(color), part, ...(window && { window: { ...window, w: window.w / 100, h: window.h / 100, soft: window.soft / 100 } }), ...(color === show && limited(color) && { show: true }) };
     const lay = (name, rule) => { cubes[name] = table(side + name, rule); return name; };
@@ -165,9 +166,9 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   }
   function logDials(now) {
     const l = now.log || {}, put = (k, v) => c => { c.log = { ...c.log, [k]: v }; }, known = log();
-    extra.append(chips([[undefined, 'Tự nhận'], ['on', 'Luôn chuyển'], ['off', 'Giữ log']], l.mode, k => { set(put('mode', k)); done(); }),
-      make('p', 'hint', l.mode === 'off' ? 'Giữ hình xám của log, để dùng LUT riêng làm cho Apple Log.' : l.mode === 'on' ? 'Mọi đoạn đều được coi là Apple Log.' : known ? 'Video này là Apple Log, app đã tự chuyển sang màu chuẩn.' : 'Video này không mang nhãn Apple Log. Nếu hình vẫn xám nhạt, chọn Luôn chuyển.'));
-    if (l.mode === 'off' || !known && l.mode !== 'on') return;
+    extra.append(chips([['', 'Màu gốc'], ['on', 'Delog Rec.709']], l.mode === 'on' ? 'on' : '', k => { set(put('mode', k)); done(); }),
+      make('p', 'hint', l.mode === 'on' ? 'Đã chuyển Apple Log sang màu chuẩn. Các nút dưới chỉnh trên ánh sáng gốc nên ít gãy màu.' : known ? 'Video này là Apple Log, đang giữ đúng màu file gốc.' : 'Video này không mang nhãn Apple Log. Chỉ bật Delog khi hình xám nhạt vì quay log.'));
+    if (l.mode !== 'on') return;
     extra.append(...[['Phơi sáng', 'ev'], ['Nhiệt độ', 'warm'], ['Tông màu', 'green'], ['Tương phản', 'bite']].map(([text, k]) => slider(text, l[k] || 0, -100, 100, (c, v) => put(k, v)(c))));
   }
   function keyDials(now) {
@@ -191,8 +192,8 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     $('#grade-all').hidden = !on || on.lane === 'adjust';
     name.textContent = info[1];
     const select = $('#lut');
-    select.replaceChildren(new Option('Không dùng LUT', ''), ...list.map(n => new Option(n, n)));
-    select.value = list.includes(now.lut) ? now.lut : '';
+    select.replaceChildren(new Option('Không dùng LUT', ''), new Option(DELOG, 'delog:'), ...list.map(n => new Option(n, n)));
+    select.value = list.includes(now.lut) ? now.lut : logged(now) ? 'delog:' : '';
     $('#lut-strength').replaceChildren(...(now.lut ? [slider('Độ mạnh LUT', now.strength ?? 100, 0, 100, (c, v) => { c.strength = v; })] : []));
     dial.replaceChildren(...(info[2] === undefined ? [] : [slider(info[1], now[control] || 0, info[2], info[3], (c, v) => { c[control] = v; })]));
     extra.replaceChildren();
@@ -226,7 +227,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     b.onclick = () => { control = key; show(); };
     return b;
   }));
-  $('#lut').onchange = e => { set(c => { if (e.target.value) c.lut = e.target.value; else { delete c.lut; delete c.strength; } }); done(); };
+  $('#lut').onchange = e => { const v = e.target.value; set(c => { if (v && v !== 'delog:') { c.lut = v; return; } if (v) c.log = { ...c.log, mode: 'on' }; else if (!c.lut) delete c.log; delete c.lut; delete c.strength; }); done(); };
   $('#lut-add').onclick = () => $('#lut-file').click();
   $('#lut-file').onchange = async e => {
     const files = [...e.target.files];

@@ -378,7 +378,7 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
   assert.ok(near(colour(mid, { lut: 'old' }, { size: 2, data: Uint8Array.from([0, 0, 0, 255, 0, 0, 0, 255, 0, 255, 255, 0, 0, 0, 255, 255, 0, 255, 0, 255, 255, 255, 255, 255]) }), mid), 'a table of bytes from an earlier version');
   const path = { start: 1, step: 0.5, at: [0.5, 0.5], points: [[0.5, 0.5, 1], [0.7, 0.5, 2]] };
   assert.deepEqual([0, 1.25, 9].map(t => { const { x, w } = windowAt({ x: 0.6, y: 0.5, w: 40, h: 20, path }, t); return [x, w].map(v => Math.round(v * 100) / 100); }), [[0.6, 40], [0.7, 60], [0.8, 80]], 'a window that follows, dragged a little aside');
-  assert.ok(changes({ log: { ev: 5 } }) && changes({ ground: '#ffffff' }) && !changes({ log: {} }), 'log and background');
+  assert.ok(changes({ log: { mode: 'on' } }) && changes({ ground: '#ffffff' }) && !changes({ log: { mode: '', ev: 5 } }), 'log and background');
   const red = { rgb: [0.8, 0.1, 0.1] };
   assert.ok(match(red.rgb, red) === 1 && match([0.45, 0.06, 0.06], red) > 0.9 && match([0.1, 0.2, 0.8], red) === 0 && match([0.5, 0.5, 0.5], red) === 0, 'a picked colour with its shadows, no other');
   assert.ok(match([0.88, 0.68, 0.58], { rgb: [0.67, 0.63, 0.65] }) < 0.1, 'a picked grey is not skin');

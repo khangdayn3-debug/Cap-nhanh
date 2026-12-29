@@ -124,6 +124,7 @@ struct Film {
         deep = sources.contains { $0.deep }
         let raw = sources.contains { $0.code == .log }
         let painter = self.painter, end = moment(plan.length)
+        painter.logged = raw
         guard plan.length > 0, !plan.shots.isEmpty else { throw Trouble("Timeline đang trống.") }
 
         // Photos and gaps have no track, and a film is only as long as its tracks: a black second, stretched, holds it open.
