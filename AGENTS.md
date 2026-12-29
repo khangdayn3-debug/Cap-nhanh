@@ -57,7 +57,7 @@ Chỉ cần thử màu, tách người và bám theo thì ghi `[paint]` trong ti
 
 ## Tình trạng ngày 29/12/2026
 
-- Bản mới nhất: commit `f359177`, file `C:\autocap\ios\CapNhanh-2.3.ipa`. Đã qua các bài thử trên GitHub, chưa thử trên iPhone thật.
+- Bản mới nhất: commit `d070c51`, file `C:\autocap\ios\CapNhanh-2.4.ipa`. Đã qua các bài thử trên GitHub, chưa thử trên iPhone thật.
 - Bản trước: commit `b0c144c`, file `C:\autocap\ios\CapNhanh-2.2.ipa`.
 - Người dùng muốn video log mặc định giữ đúng màu file gốc như CapCut, chỉ delog khi chọn (`log.mode` là `on`). Đừng tự chuyển màu.
 - Việc còn lại: chuyển model tách người (`Matte.mlmodelc`) ra khỏi IPA, tải trong app như Whisper. Cần chỗ công khai để đặt file, hỏi người dùng trước khi đưa lên.
