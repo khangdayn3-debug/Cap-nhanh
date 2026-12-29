@@ -3,7 +3,7 @@ import CryptoKit
 import Foundation
 import UniformTypeIdentifiers
 
-struct Held: Codable { var path: String; let name: String, type: String; let size: Int }
+struct Held: Codable { var path: String; let name: String, type: String; let size: Int; var note: String? }
 
 enum Shelf {
     private static let documents = URL.documentsDirectory, list = URL.documentsDirectory.appending(path: "videos/list.json")

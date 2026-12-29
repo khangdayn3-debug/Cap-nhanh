@@ -2,6 +2,7 @@
 // frame together on the graphics chip, and the same film is shown in the preview and written into the finished video.
 import AVFoundation
 import CoreImage
+import VideoToolbox
 
 struct Trouble: LocalizedError {
     let errorDescription: String?
@@ -14,7 +15,7 @@ let ink = CIContext(options: [.workingColorSpace: NSNull(), .workingFormat: CIFo
 /// A file, opened once and used by every film.
 final class Source {
     let asset: AVURLAsset, video: AVAssetTrack?, audio: AVAssetTrack?
-    let turn: CGAffineTransform, size: CGSize, rate: Double, seen: CMTimeRange, heard: CMTimeRange, duration: Double
+    let turn: CGAffineTransform, size: CGSize, rate: Double, bits: Double, seen: CMTimeRange, heard: CMTimeRange, duration: Double
     let code: Code, deep: Bool // how its colours are stored, and whether in more than 8 bits
 
     @MainActor private static var known: [URL: Source] = [:]
@@ -32,16 +33,16 @@ final class Source {
         audio = try await asset.loadTracks(withMediaType: .audio).first
         duration = try await asset.load(.duration).seconds
         if let video {
-            let (natural, transform, fps, range) = try await video.load(.naturalSize, .preferredTransform, .nominalFrameRate, .timeRange)
+            let (natural, transform, fps, range, dense) = try await video.load(.naturalSize, .preferredTransform, .nominalFrameRate, .timeRange, .estimatedDataRate)
             let box = CGRect(origin: .zero, size: natural).applying(transform)
-            size = CGSize(width: abs(box.width).rounded(), height: abs(box.height).rounded()); turn = transform; rate = Double(fps); seen = range
+            size = CGSize(width: abs(box.width).rounded(), height: abs(box.height).rounded()); turn = transform; rate = Double(fps); bits = Double(dense); seen = range
             let format = try await video.load(.formatDescriptions).first, about = format.flatMap { CMFormatDescriptionGetExtensions($0) as? [String: Any] } ?? [:]
             let transfer = about[kCVImageBufferTransferFunctionKey as String] as? String, wide = about[kCVImageBufferColorPrimariesKey as String] as? String == kCVImageBufferColorPrimaries_ITU_R_2020 as String
             let hdr = transfer == kCVImageBufferTransferFunction_ITU_R_2100_HLG as String || transfer == kCVImageBufferTransferFunction_SMPTE_ST_2084_PQ as String
             // shortcut: Apple Log 2 of the iPhone 17 Pro is taken for Apple Log, whose curve it shares; its wider colours come out a little pale
             code = about["LogTransferFunction"] != nil || wide && transfer == nil ? .log : hdr ? .hlg : .plain
             deep = code != .plain || (about[kCMFormatDescriptionExtension_BitsPerComponent as String] as? Int ?? 8) > 8
-        } else { code = .plain; deep = false;  size = .zero; turn = .identity; rate = 0; seen = .zero }
+        } else { code = .plain; deep = false;  size = .zero; turn = .identity; rate = 0; bits = 0; seen = .zero }
         heard = try await audio?.load(.timeRange) ?? .zero
     }
 
@@ -94,7 +95,7 @@ class Compositor: NSObject, AVVideoCompositing {
     }
 }
 
-/// For recordings of 10 bits: they stay so from the file to the finished video, or skies and walls break into bands. HDR comes as iOS turns it into ordinary colours.
+/// For recordings of 10 bits and for every finished video: from the file to the end nothing is rounded to 8 bits, or skies, walls and blurred backgrounds break into bands. HDR comes as iOS turns it into ordinary colours.
 class Deep: Compositor {
     override class var takes: [OSType] { [kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange] }
     override class var gives: OSType { kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange }
@@ -114,17 +115,18 @@ func upright(_ image: CIImage, _ t: CGAffineTransform) -> CIImage {
 
 struct Film {
     let scene = AVMutableComposition(), looks = AVMutableVideoComposition(), mix = AVMutableAudioMix()
-    let painter: Painter, deep: Bool
+    let painter: Painter, length: CMTime, rate: Double, bits: Double // `bits`: a second, of the densest file
 
     /// `live`: for the preview. Files are found by `place`.
     @MainActor init(_ plan: Plan, live: Bool, place: (String) throws -> URL) async throws {
         self.painter = Painter(plan, live: live)
         var sources: [Source] = []
         for s in plan.shots where s.still != true && s.gap != true { if let path = s.path { sources.append(try await Source.of(place(path))) } }
-        deep = sources.contains { $0.deep }
+        let deep = !live || sources.contains { $0.deep }
+        bits = sources.map(\.bits).max() ?? 0
         let raw = sources.contains { $0.code == .log }
         let painter = self.painter, end = moment(plan.length)
-        painter.logged = raw
+        painter.logged = raw; length = end
         guard plan.length > 0, !plan.shots.isEmpty else { throw Trouble("Timeline đang trống.") }
 
         // Photos and gaps have no track, and a film is only as long as its tracks: a black second, stretched, holds it open.
@@ -156,11 +158,12 @@ struct Film {
             stretches.append(Stretch(CMTimeRange(start: from, end: to), shot: i, track: id, turn: turn, painter: painter, live: live, code: code))
         }
 
-        let rate = max(24, min(60, (try await Source.of(place(plan.main)).rate).rounded()))
+        let fps = try await Source.of(place(plan.main)).rate, even = max(24, min(60, fps.rounded())), slow = abs(fps - even / 1.001) < 0.005 // 29.97 and the like: at 30 a frame would be shown twice now and then
+        rate = slow ? even / 1.001 : even
         looks.customVideoCompositorClass = raw ? Raw.self : deep ? Deep.self : Compositor.self
         looks.instructions = stretches
         looks.renderSize = CGSize(width: plan.width, height: plan.height)
-        looks.frameDuration = CMTime(value: 1, timescale: CMTimeScale(rate))
+        looks.frameDuration = CMTime(value: slow ? 1001 : 1000, timescale: CMTimeScale(even * 1000))
         looks.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2 // iOS turns HDR recordings into these before the painter sees them
         looks.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
         looks.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
@@ -201,15 +204,89 @@ struct Film {
         }
     }
 
-    /// Writes the film into a file.
-    @MainActor func export(to url: URL, begun: (AVAssetExportSession) -> Void) async throws {
-        guard let job = AVAssetExportSession(asset: scene, presetName: deep ? AVAssetExportPresetHEVCHighestQuality : AVAssetExportPresetHighestQuality) else { throw Trouble("iPhone không xuất được video này.") }
+    /// Writes the film into a file; `told` hears how far it is.
+    @MainActor func export(to url: URL, told: @escaping @Sendable (Double) -> Void) async throws {
+        do { try await write(to: url, told) } catch {
+            if Task.isCancelled { throw CancellationError() }
+            print("own writer:", error)
+            try await simply(to: url, told) // a phone that refuses our settings still gets its video
+        }
+    }
+
+    /// Bits a second: the ready-made ways of iOS take too few for a file that TikTok compresses once more. More than the file had, as every compression loses something.
+    var dense: Double {
+        let enough = 25e6 * pow(looks.renderSize.width * looks.renderSize.height / 2_073_600, 0.75) * pow(rate / 30, 0.6)
+        return min(120e6, enough * 2.2, max(enough, bits * 1.5))
+    }
+
+    private func write(to url: URL, _ told: @escaping @Sendable (Double) -> Void) async throws {
+        try? FileManager.default.removeItem(at: url)
+        let reader = try AVAssetReader(asset: scene), writer = try AVAssetWriter(outputURL: url, fileType: .mp4), size = looks.renderSize
+        reader.timeRange = CMTimeRange(start: .zero, duration: length)
+        writer.shouldOptimizeForNetworkUse = true
+        let seen = AVAssetReaderVideoCompositionOutput(videoTracks: scene.tracks(withMediaType: .video), videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: Deep.gives])
+        seen.videoComposition = looks; seen.alwaysCopiesSampleData = false
+        let picture = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: Int(size.width), AVVideoHeightKey: Int(size.height),
+            AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2],
+            AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: Int(dense), AVVideoProfileLevelKey: kVTProfileLevel_HEVC_Main10_AutoLevel as String, AVVideoExpectedSourceFrameRateKey: Int(rate.rounded()), AVVideoMaxKeyFrameIntervalDurationKey: 2] as [String: Any]])
+        picture.mediaTimeScale = looks.frameDuration.timescale
+        var ways: [(AVAssetReaderOutput, AVAssetWriterInput)] = [(seen, picture)]
+        let voices = scene.tracks(withMediaType: .audio)
+        if !voices.isEmpty {
+            let heard = AVAssetReaderAudioMixOutput(audioTracks: voices, audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsBigEndianKey: false, AVLinearPCMIsNonInterleaved: false])
+            heard.audioMix = mix; heard.alwaysCopiesSampleData = false
+            ways.append((heard, AVAssetWriterInput(mediaType: .audio, outputSettings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000, AVNumberOfChannelsKey: 2, AVEncoderBitRateKey: 320_000])))
+        }
+        for (out, into) in ways {
+            guard reader.canAdd(out), writer.canAdd(into) else { throw Trouble("iPhone không xuất được video này.") }
+            reader.add(out); writer.add(into)
+        }
+        guard writer.startWriting(), reader.startReading() else { throw writer.error ?? reader.error ?? Trouble("iPhone không xuất được video này.") }
+        writer.startSession(atSourceTime: .zero)
+        let whole = length.seconds
+        do {
+            try await withThrowingTaskGroup(of: Void.self) { all in
+                for (out, into) in ways { all.addTask(priority: .userInitiated) {
+                    var last = -1, more = true
+                    while more {
+                        try Task.checkCancellation()
+                        guard writer.status == .writing else { throw writer.error ?? Trouble("iPhone dừng xuất giữa chừng.") }
+                        guard into.isReadyForMoreMediaData else { try await Task.sleep(for: .milliseconds(2)); continue }
+                        autoreleasepool {
+                            guard let one = out.copyNextSampleBuffer(), into.append(one) else { more = false; return }
+                            let k = Int(CMSampleBufferGetPresentationTimeStamp(one).seconds / whole * 200)
+                            if into.mediaType == .video, k != last { last = k; told(Double(k) / 200) }
+                        }
+                    }
+                    into.markAsFinished()
+                } }
+                try await all.waitForAll()
+            }
+            guard reader.status == .completed else { throw reader.error ?? writer.error ?? Trouble("iPhone dừng xuất giữa chừng.") }
+            writer.endSession(atSourceTime: length)
+            await writer.finishWriting()
+            guard writer.status == .completed else { throw writer.error ?? Trouble("iPhone dừng xuất giữa chừng.") }
+        } catch { reader.cancelReading(); if writer.status == .writing { writer.cancelWriting() }; throw error }
+    }
+
+    /// The ready-made way of iOS, which decides on the density by itself.
+    @MainActor func simply(to url: URL, _ told: @escaping @Sendable (Double) -> Void) async throws {
+        guard let job = AVAssetExportSession(asset: scene, presetName: AVAssetExportPresetHEVCHighestQuality) ?? AVAssetExportSession(asset: scene, presetName: AVAssetExportPresetHighestQuality) else { throw Trouble("iPhone không xuất được video này.") }
         try? FileManager.default.removeItem(at: url)
         job.outputURL = url; job.outputFileType = .mp4; job.shouldOptimizeForNetworkUse = true
         job.videoComposition = looks; job.audioMix = mix
-        begun(job)
-        await job.export()
+        let watch = Task { while !Task.isCancelled { told(Double(job.progress)); try? await Task.sleep(for: .milliseconds(200)) } }
+        defer { watch.cancel() }
+        await withTaskCancellationHandler { await job.export() } onCancel: { job.cancelExport() }
         if job.status == .cancelled { throw CancellationError() }
         if job.status != .completed { throw job.error ?? Trouble("iPhone dừng xuất giữa chừng.") }
+    }
+
+    /// What a finished file is like, for the person who made it.
+    static func facts(_ url: URL) async throws -> String {
+        guard let video = try await AVURLAsset(url: url).loadTracks(withMediaType: .video).first else { return "" }
+        let (size, fps, bits, formats) = try await video.load(.naturalSize, .nominalFrameRate, .estimatedDataRate, .formatDescriptions)
+        let deep = formats.first.flatMap { (CMFormatDescriptionGetExtensions($0) as? [String: Any])?[kCMFormatDescriptionExtension_BitsPerComponent as String] as? Int } == 10
+        return "\(Int(size.width))×\(Int(size.height)), \(String(format: "%.4g", fps)) hình/giây, \(Int((bits / 1e6).rounded())) Mbps\(deep ? ", 10-bit" : "")"
     }
 }

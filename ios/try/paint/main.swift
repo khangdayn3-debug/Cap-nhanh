@@ -123,3 +123,63 @@ do {
         print("follow \(name): a face \(path.face), \(path.points.count) points in", String(format: "%.1f s, off by %.0f points of 1080 on average, %.0f at worst, size", Date().timeIntervalSince(began), off.reduce(0, +) / Double(off.count), off.max()!), path.points.map { $0[2] }.min()!, "to", path.points.map { $0[2] }.max()!)
     }
 } catch { print("follow failed:", error) }
+
+// how much of an ordinary video is left at the end: a file as CapCut gives it, through the app and compared point by point
+func lights(_ url: URL, _ wanted: Set<Int>) async throws -> (pictures: [Int: [UInt16]], count: Int) {
+    let asset = AVURLAsset(url: url), track = try await asset.loadTracks(withMediaType: .video)[0], reader = try AVAssetReader(asset: asset), out = AVAssetReaderTrackOutput(track: track, outputSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange])
+    reader.add(out); reader.startReading()
+    var found: [Int: [UInt16]] = [:], n = 0
+    while let s = out.copyNextSampleBuffer() {
+        guard let b = s.imageBuffer else { continue }
+        if wanted.contains(n) {
+            CVPixelBufferLockBaseAddress(b, .readOnly)
+            let y = CVPixelBufferGetBaseAddressOfPlane(b, 0)!.assumingMemoryBound(to: UInt16.self), r = CVPixelBufferGetBytesPerRowOfPlane(b, 0) / 2, w = CVPixelBufferGetWidth(b), h = CVPixelBufferGetHeight(b)
+            var all = [UInt16](); all.reserveCapacity(w * h)
+            for j in 0..<h { for i in 0..<w { all.append(y[j * r + i] >> 6) } }
+            found[n] = all
+            CVPixelBufferUnlockBaseAddress(b, .readOnly)
+        }
+        n += 1
+    }
+    return (found, n)
+}
+/// In decibels: above 40 no eye sees a difference, above 45 no second look either.
+func likeness(_ a: [UInt16], _ b: [UInt16]) -> Double {
+    guard a.count == b.count, !a.isEmpty else { return 0 }
+    var sum = 0.0
+    for i in 0..<a.count { let d = Double(a[i]) - Double(b[i]); sum += d * d }
+    return 10 * log10(876 * 876 / max(1e-9, sum / Double(a.count)))
+}
+for (w, h, step, per, bits) in [(1080, 1920, 1001, 30000, 25), (1080, 1920, 1, 30, 100), (2160, 3840, 1, 30, 60)] {
+    do {
+        let url = tmp.appendingPathComponent("capcut.mp4"), box = CGRect(x: 0, y: 0, width: w, height: h), size = Double(w) / 1080, frames = 44
+        try? FileManager.default.removeItem(at: url)
+        let writer = try AVAssetWriter(outputURL: url, fileType: .mp4), input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h, AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bits * 1_000_000],
+            AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]]), port = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        input.mediaTimeScale = CMTimeScale(per); writer.add(input); writer.startWriting(); writer.startSession(atSourceTime: .zero)
+        let fill = photo.transformed(by: CGAffineTransform(scaleX: 1.2 * Double(h) / photo.extent.height, y: 1.2 * Double(h) / photo.extent.height)), noise = CIFilter(name: "CIRandomGenerator")!.outputImage!.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 0.05, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0.05, y: 0, z: 0, w: 0), "inputBVector": CIVector(x: 0.05, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1)])
+        for n in 0..<frames {
+            var b: CVPixelBuffer?; CVPixelBufferPoolCreatePixelBuffer(nil, port.pixelBufferPool!, &b)
+            let moved = fill.transformed(by: CGAffineTransform(translationX: -fill.extent.minX - Double(n) * 3 * size, y: -fill.extent.minY - Double(n) * 2 * size)) // with the grain of a camera
+            ink.render(noise.transformed(by: CGAffineTransform(translationX: Double(n * 37 % 101), y: Double(n * 53 % 97))).applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: moved]).cropped(to: box), to: b!, bounds: box, colorSpace: nil)
+            while !input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            port.append(b!, withPresentationTime: CMTime(value: CMTimeValue(n * step), timescale: CMTimeScale(per)))
+        }
+        input.markAsFinished(); await writer.finishWriting()
+        let secs = Double(frames * step) / Double(per), looks = [5, 20, 38]
+        print("\nfrom CapCut:", try await Film.facts(url))
+        let old = try await lights(url, Set(looks))
+        func tell(_ name: String, _ done: URL, _ began: Date) async throws {
+            let took = Date().timeIntervalSince(began), new = try await lights(done, Set(looks))
+            print("  \(name):", try await Film.facts(done), "|", old.count, "frames, then", new.count, "|", looks.map { String(format: "%.1f", likeness(old.pictures[$0] ?? [], new.pictures[$0] ?? [])) }.joined(separator: " "), "dB |", String(format: "%.1f s", took))
+        }
+        let text = #"{"length":\#(secs),"main":"a","width":\#(w),"height":\#(h),"shots":[{"start":0,"end":\#(secs),"from":0,"path":"a"}],"sounds":[],"moves":[],"grade":null}"#
+        func film() async throws -> Film { try await Film(JSONDecoder().decode(Plan.self, from: Data(text.utf8)), live: false) { $0 == "a" ? url : Bundle.main.bundleURL.appendingPathComponent($0) } }
+        let done = tmp.appendingPathComponent("left.mp4")
+        for (name, simple) in [("ours", false), ("ready-made", true)] {
+            let f = try await film(), began = Date()
+            if simple { try await f.simply(to: done) { _ in } } else { try await f.export(to: done) { _ in } }
+            try await tell(name, done, began)
+        }
+    } catch { print("  failed:", error) }
+}

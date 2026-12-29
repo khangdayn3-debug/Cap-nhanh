@@ -159,8 +159,9 @@ export function bake(cue, W, H, s) {
     const x = Math.max(0, Math.floor(Math.min(...boxes.map(b => b.x)) - pad)), y = Math.max(0, Math.floor(Math.min(...boxes.map(b => b.y)) - pad));
     const w = Math.min(W, Math.ceil(Math.max(...boxes.map(b => b.x + b.w)) + pad)) - x, h = Math.min(H, Math.ceil(Math.max(...boxes.map(b => b.y + b.h)) + pad)) - y;
     const c = document.createElement('canvas');
-    c.width = w; c.height = h;
-    c.getContext('2d').drawImage(sheet, -x, -y);
+    const k = W > 1080 && st.reveal && starts.some(at => t >= at && t < at + POP) ? 1080 / W : 1; // a word that is still landing: a dozen pictures each, which in 4K would fill the memory
+    c.width = Math.ceil(w * k); c.height = Math.ceil(h * k);
+    c.getContext('2d').drawImage(sheet, x, y, w, h, 0, 0, c.width, c.height);
     const url = c.toDataURL();
     c.width = 0;
     if (url !== flips.at(-1)?.picture.url) flips.push({ from: t, picture: { url, x, y, w, h } });

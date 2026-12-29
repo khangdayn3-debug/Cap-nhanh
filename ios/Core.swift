@@ -16,7 +16,7 @@ import WebKit
     let stage = Stage()
     unowned let page: Page
     private var picked: CheckedContinuation<PHPickerResult?, Never>?
-    private var screens: [Screen] = [], job: AVAssetExportSession?, search: Task<[Double], Error>?, chase: Task<Track.Path, Error>?, fetch: Fetch?
+    private var screens: [Screen] = [], job: Task<Void, Error>?, search: Task<[Double], Error>?, chase: Task<Track.Path, Error>?, fetch: Fetch?
 
     init(_ page: Page) {
         self.page = page
@@ -114,7 +114,7 @@ import WebKit
         case "begin": screens = []
         case "screen": screens.append(try need(a.screen))
         case "export": return try await export(need(a.plan), name: a.name ?? "video")
-        case "stop": job?.cancelExport(); search?.cancel(); chase?.cancel()
+        case "stop": job?.cancel(); search?.cancel(); chase?.cancel()
         case "save": try await save(file())
         case "share":
             let sheet = UIActivityViewController(activityItems: [try file()], applicationActivities: nil)
@@ -136,10 +136,12 @@ import WebKit
         defer { UIApplication.shared.isIdleTimerDisabled = false; job = nil }
         let film = try await Film(plan, live: false, place: Shelf.place)
         let safe = String(name.map { "/:\\".contains($0) ? "-" : $0 }.prefix(80)).trimmingCharacters(in: CharacterSet(charactersIn: ". ")), path = "tmp/\(safe.isEmpty ? "video" : safe) \(UUID().uuidString.prefix(4)).mp4"
-        let watch = Task { while !Task.isCancelled { if let job { tell("exporting", Double(job.progress)) }; try? await Task.sleep(for: .milliseconds(200)) } }
-        defer { watch.cancel() }
-        do { try await film.export(to: Shelf.place(path)) { job = $0 } } catch is CancellationError { return "null" }
-        return try json(Shelf.held(path, name: safe + ".mp4", type: "video/mp4"))
+        let url = try Shelf.place(path), task = Task { [weak self] in try await film.export(to: url) { p in Task { @MainActor in self?.tell("exporting", p) } } }
+        job = task
+        do { try await task.value } catch is CancellationError { return "null" }
+        var done = try Shelf.held(path, name: safe + ".mp4", type: "video/mp4")
+        done.note = try? await Film.facts(url)
+        return try json(done)
     }
 
     private func save(_ url: URL) async throws {

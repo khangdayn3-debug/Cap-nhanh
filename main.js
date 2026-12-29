@@ -114,6 +114,12 @@ $('#hide-status').onclick = () => status('');
 
 /* ---------- preview ---------- */
 const TALL = { width: 1080, height: 1920 }, crop = () => style.shape === '9:16' ? TALL : undefined;
+/** The size of the finished video on the iPhone: as large as the video itself, up to 4K. The preview stays at 1080, for speed. */
+function fullSize() {
+  const { width: w, height: h } = info, own = outputSize(w, h, 2160);
+  if (!crop() || own.width > 1080 && Math.abs(w / h - 9 / 16) < 0.01) return own;
+  return Math.min(w, h * 9 / 16) >= 2160 ? { width: 2160, height: 3840 } : TALL;
+}
 function fit() {
   if (!info) return;
   const { width, height } = crop() || info;
@@ -1402,11 +1408,11 @@ $('#export').onclick = async () => {
     const both = { signal: mine.signal, onProgress: say, camera: shots.length ? t => zoomAt(shots, t) : undefined,
       drawOverlay: (ctx, t, w, h, frame) => drawCaption(ctx, w, h, t, snap, look, matte && (() => cutout(matte, (c, a, b) => c.drawImage(frame, 0, 0, a, b)))) };
     if (native) {
-      const size = crop() || outputSize(info.width, info.height, 1080), lanes = { shots: T.shots(cuts), sounds: T.sounds(cuts), length: T.lanes(cuts).length };
+      const size = fullSize(), lanes = { shots: T.shots(cuts), sounds: T.sounds(cuts), length: T.lanes(cuts).length };
       const out = await shoot({ edit: lanes, fileOf, size, moves: shots, grade: gradePlan(cuts), cues: snap.filter(c => !isOff(c)), look, name: file.name.replace(/\.[^.]+$/, '') + ' - caption', signal: mine.signal, onProgress: say });
       if (!live()) return;
       if (!out) return status('Đã hủy xuất.');
-      const done = `Xong, ${(out.size / 1e6).toFixed(1)} MB`, other = ['Chia sẻ', () => passOn(out)];
+      const done = `Xong, ${(out.size / 1e6).toFixed(1)} MB${out.note ? ` (${out.note})` : ''}`, other = ['Chia sẻ', () => passOn(out)];
       const store = () => saveToPhotos(out).then(() => status('Đã lưu vào Ảnh.', { other }), e => status(e.message, { error: true, action: 'Lưu vào Ảnh', onAction: store, other }));
       return status(done, { action: 'Lưu vào Ảnh', onAction: store, other });
     }
