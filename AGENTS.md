@@ -55,10 +55,12 @@ Repo riêng tư nên mỗi lượt build trừ vào hạn mức GitHub Actions h
 
 Chỉ cần thử màu, tách người và bám theo thì ghi `[paint]` trong tin nhắn commit: chạy khoảng 2 phút, không ra IPA. Nếu lượt build bị huỷ sau 15 phút với lỗi `not acquired by Runner` thì GitHub đang thiếu máy Mac, chạy lại sau.
 
-## Tình trạng ngày 28/12/2026
+## Tình trạng ngày 29/12/2026
 
-- Bản mới nhất: code app ở commit `b0c144c`, file `C:\autocap\ios\CapNhanh-2.2.ipa`. Đã qua các bài thử trên GitHub, chưa thử trên iPhone thật.
-- Bản trước: commit `78a4781`, file `C:\autocap\ios\CapNhanh-2.1-glow.ipa`.
+- Bản mới nhất: commit `f359177`, file `C:\autocap\ios\CapNhanh-2.3.ipa`. Đã qua các bài thử trên GitHub, chưa thử trên iPhone thật.
+- Bản trước: commit `b0c144c`, file `C:\autocap\ios\CapNhanh-2.2.ipa`.
+- Người dùng muốn video log mặc định giữ đúng màu file gốc như CapCut, chỉ delog khi chọn (`log.mode` là `on`). Đừng tự chuyển màu.
+- Việc còn lại: chuyển model tách người (`Matte.mlmodelc`) ra khỏi IPA, tải trong app như Whisper. Cần chỗ công khai để đặt file, hỏi người dùng trước khi đưa lên.
 - Robust Video Matting dùng giấy phép GPL-3.0: cần xem lại nếu phát hành app công khai.
 
 ## Quy tắc
