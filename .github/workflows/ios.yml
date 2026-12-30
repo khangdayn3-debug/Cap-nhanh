@@ -56,7 +56,7 @@ jobs:
       - name: Try it
         if: ${{ !contains(github.event.head_commit.message, '[paint]') }}
         shell: bash
-        timeout-minutes: 18
+        timeout-minutes: 24
         run: |
           { bash ios/build.sh iphonesimulator "$PWD/sim" try > /dev/null
           phone=$(xcrun simctl list devices available | grep -m1 'iPhone 17 Pro Max' | grep -oE '[0-9A-F-]{36}')
@@ -69,7 +69,7 @@ jobs:
           sleep 25 # a phone that just started is busy with itself
           xcrun simctl launch "$phone" app.capnhanh.ios
           home=$(xcrun simctl get_app_container "$phone" app.capnhanh.ios data)/Documents seen=0
-          for i in $(seq 800); do
+          for i in $(seq 1100); do
             names=($(grep -oE "^SHOT [a-z]+" "$home/probe.log" 2>/dev/null | cut -c6- || true))
             while [ $seen -lt ${#names[@]} ]; do sleep 1; xcrun simctl io "$phone" screenshot "out/${names[$seen]}.png" > /dev/null 2>&1; [ "${names[$seen]}" = away ] && { xcrun simctl launch "$phone" com.apple.Preferences; sleep 6; xcrun simctl launch "$phone" app.capnhanh.ios; }; seen=$((seen + 1)); done
             grep -q '^PROBE' "$home/probe.log" 2>/dev/null && break; sleep 1

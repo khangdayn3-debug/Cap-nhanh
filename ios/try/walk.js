@@ -44,7 +44,7 @@ globalThis.walk = async (say, shot, reload) => {
   $('[data-tab=cut]').click(); await nap(800); say(pieces() + ' ' + $('#total').textContent); await go(13); await shot('photo');
   await tints(say, shot, go, nap);
   t0 = performance.now(); $('#export').click(); const seen = [];
-  const said = await till('the export', () => { const s = $('#status-text').textContent; if (s !== seen.at(-1)) seen.push(s); return /^(Xong|Xuất lỗi)/.test(s) && s; }, 150);
+  const said = await till('the export', () => { const s = $('#status-text').textContent; if (s !== seen.at(-1)) seen.push(s); return /^(Xong|Xuất lỗi)/.test(s) && s; }, 420); // a simulated phone has no chip for 10-bit video
   say(said + ' after ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s; ' + seen.slice(0, 3).join(' / ')); await shot('done');
   if (!reload) return true;
   if ($('#other').textContent) { $('#action').click(); await nap(1500); say($('#status-text').textContent); }

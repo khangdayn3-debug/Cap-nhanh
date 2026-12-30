@@ -157,7 +157,7 @@ for (w, h, step, per, bits) in [(1080, 1920, 1001, 30000, 25), (1080, 1920, 1, 3
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4), input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: w, AVVideoHeightKey: h, AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: bits * 1_000_000],
             AVVideoColorPropertiesKey: [AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2, AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2, AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2]]), port = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
         input.mediaTimeScale = CMTimeScale(per); writer.add(input); writer.startWriting(); writer.startSession(atSourceTime: .zero)
-        let fill = photo.transformed(by: CGAffineTransform(scaleX: 1.2 * Double(h) / photo.extent.height, y: 1.2 * Double(h) / photo.extent.height)), noise = CIFilter(name: "CIRandomGenerator")!.outputImage!.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 0.05, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0.05, y: 0, z: 0, w: 0), "inputBVector": CIVector(x: 0.05, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1)])
+        let fill = photo.transformed(by: CGAffineTransform(scaleX: 1.2 * Double(h) / photo.extent.height, y: 1.2 * Double(h) / photo.extent.height)), noise = CIFilter(name: "CIRandomGenerator")!.outputImage!.premultiplyingAlpha().applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: 0.03, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0.03, y: 0, z: 0, w: 0), "inputBVector": CIVector(x: 0.03, y: 0, z: 0, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1)])
         for n in 0..<frames {
             var b: CVPixelBuffer?; CVPixelBufferPoolCreatePixelBuffer(nil, port.pixelBufferPool!, &b)
             let moved = fill.transformed(by: CGAffineTransform(translationX: -fill.extent.minX - Double(n) * 3 * size, y: -fill.extent.minY - Double(n) * 2 * size)) // with the grain of a camera
@@ -166,12 +166,13 @@ for (w, h, step, per, bits) in [(1080, 1920, 1001, 30000, 25), (1080, 1920, 1, 3
             port.append(b!, withPresentationTime: CMTime(value: CMTimeValue(n * step), timescale: CMTimeScale(per)))
         }
         input.markAsFinished(); await writer.finishWriting()
+        Source.forget() // the file of the round before had the same name
         let secs = Double(frames * step) / Double(per), looks = [5, 20, 38]
         print("\nfrom CapCut:", try await Film.facts(url))
         let old = try await lights(url, Set(looks))
         func tell(_ name: String, _ done: URL, _ began: Date) async throws {
             let took = Date().timeIntervalSince(began), new = try await lights(done, Set(looks))
-            print("  \(name):", try await Film.facts(done), "|", old.count, "frames, then", new.count, "|", looks.map { String(format: "%.1f", likeness(old.pictures[$0] ?? [], new.pictures[$0] ?? [])) }.joined(separator: " "), "dB |", String(format: "%.1f s", took))
+            print("  \(name):", try await Film.facts(done), "|", old.count, "frames, then", new.count, "|", looks.map { String(format: "%.1f", likeness(old.pictures[$0] ?? [], new.pictures[$0] ?? [])) }.joined(separator: " "), "dB, lighter by", looks.map { n in let a = old.pictures[n] ?? [], b = new.pictures[n] ?? []; return String(format: "%.2f", Double(b.reduce(0) { $0 + Int($1) } - a.reduce(0) { $0 + Int($1) }) / Double(max(1, a.count)) / 4) }.joined(separator: " "), "of 255 |", String(format: "%.1f s", took))
         }
         let text = #"{"length":\#(secs),"main":"a","width":\#(w),"height":\#(h),"shots":[{"start":0,"end":\#(secs),"from":0,"path":"a"}],"sounds":[],"moves":[],"grade":null}"#
         func film() async throws -> Film { try await Film(JSONDecoder().decode(Plan.self, from: Data(text.utf8)), live: false) { $0 == "a" ? url : Bundle.main.bundleURL.appendingPathComponent($0) } }
