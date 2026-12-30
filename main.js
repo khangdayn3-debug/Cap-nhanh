@@ -114,11 +114,19 @@ $('#hide-status').onclick = () => status('');
 
 /* ---------- preview ---------- */
 const TALL = { width: 1080, height: 1920 }, crop = () => style.shape === '9:16' ? TALL : undefined;
-/** The size of the finished video on the iPhone: as large as the video itself, up to 4K. The preview stays at 1080, for speed. */
-function fullSize() {
-  const { width: w, height: h } = info, own = outputSize(w, h, 2160);
-  if (!crop() || own.width > 1080 && Math.abs(w / h - 9 / 16) < 0.01) return own;
-  return Math.min(w, h * 9 / 16) >= 2160 ? { width: 2160, height: 3840 } : TALL;
+/** The size of the finished video on the iPhone when its short side is `short`. The preview stays at 1080, for speed. */
+function sized(short) {
+  const { width, height } = crop() || info, k = short / Math.min(width, height), even = v => Math.round(v * k / 2) * 2;
+  return { width: even(width), height: even(height) };
+}
+/** Asks for 1080p or 4K. Resolves to the size, or undefined when it was dismissed. */
+async function askSize() {
+  const have = crop() ? Math.min(info.width, info.height * 9 / 16) : Math.min(info.width, info.height), sharp = have > 1100; // what the video itself brings
+  const tell = (short, text) => { const { width, height } = sized(short); $(`#size [value="${short}"] small`).textContent = `${width}×${height}. ${text}`; };
+  tell(2160, sharp ? 'Nét nhất. File lớn và xuất lâu hơn.' : 'Video gốc không tới 4K: chữ nét hơn, hình không nét thêm.');
+  tell(1080, sharp ? 'Nhẹ và nhanh hơn, giảm nét so với video gốc.' : 'Hợp với video này. Nhẹ và nhanh hơn.');
+  const short = await ask('#size');
+  return short ? sized(+short) : undefined;
 }
 function fit() {
   if (!info) return;
@@ -555,7 +563,7 @@ const ask = id => new Promise(answer => {
   sheet.onclose = () => answer(sheet.returnValue);
   sheet.showModal();
 });
-document.querySelectorAll('#where button').forEach(b => { b.onclick = () => b.closest('dialog').close(b.value); });
+document.querySelectorAll('#where button, #keep button, #size button').forEach(b => { b.onclick = () => b.closest('dialog').close(b.value); });
 let instead = null; // the piece the next picture takes the place of
 const pickPicture = sel => { instead = sel; player.pause(); if (native) fetchFile('any').then(f => f && addPicture(f), e => status('Không lấy được file: ' + e.message, { error: true })); else $('#picture-file').click(); };
 $('#add-picture').onclick = $('#plus').onclick = () => pickPicture(null);
@@ -1395,12 +1403,14 @@ async function awake(on) {
 }
 $('#export').onclick = async () => {
   leave();
+  player.pause();
+  const size = native && await askSize();
+  if (native && !size) return;
   const mine = job = new AbortController(), live = () => job === mine;
   const say = p => live() && status(`Đang xuất ${Math.round(p * 100)}%, giữ app mở`, { progress: p, action: 'Hủy', onAction: () => mine.abort() });
   const why = []; // what went wrong, for a picture of the screen sent to whoever repairs this
   let freed = false; // the preview gave up its videos
   const snap = structuredClone(cues), look = { ...style }, shots = moves, cuts = structuredClone(edit); // edits made while exporting must not change half the video
-  player.pause();
   $('#export').disabled = $('#again').disabled = true;
   say(0);
   try {
@@ -1408,7 +1418,7 @@ $('#export').onclick = async () => {
     const both = { signal: mine.signal, onProgress: say, camera: shots.length ? t => zoomAt(shots, t) : undefined,
       drawOverlay: (ctx, t, w, h, frame) => drawCaption(ctx, w, h, t, snap, look, matte && (() => cutout(matte, (c, a, b) => c.drawImage(frame, 0, 0, a, b)))) };
     if (native) {
-      const size = fullSize(), lanes = { shots: T.shots(cuts), sounds: T.sounds(cuts), length: T.lanes(cuts).length };
+      const lanes = { shots: T.shots(cuts), sounds: T.sounds(cuts), length: T.lanes(cuts).length };
       const out = await shoot({ edit: lanes, fileOf, size, moves: shots, grade: gradePlan(cuts), cues: snap.filter(c => !isOff(c)), look, name: file.name.replace(/\.[^.]+$/, '') + ' - caption', signal: mine.signal, onProgress: say });
       if (!live()) return;
       if (!out) return status('Đã hủy xuất.');
