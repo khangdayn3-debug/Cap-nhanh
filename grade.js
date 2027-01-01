@@ -1,7 +1,7 @@
 // The panel of colour adjustments, and the plan of colours the iPhone app paints with.
 import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour, drawn, traced, lineArea, offLine } from './color.js';
 import { likeness, colours } from './like.js';
-import { grades, addLayer, lanes, gradeTarget } from './timeline.js';
+import { grades, lanes, nodeClip, kindOf } from './timeline.js';
 import { haptic } from './lib/core.js';
 
 const $ = s => document.querySelector(s), make = (tag, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
@@ -79,34 +79,36 @@ export function gradePlan(edit, show, quick) {
 /* ---------- the panel ---------- */
 /**
  * `edit()`, `time()`, `sel()` (the chosen piece), `length()`; `preview(quick)` shows the edit as it is now; `commit()` keeps it;
- * `choose(sel)` chooses on the strip; `fail(text)`; `redraw()` draws what lies over the picture; `bare(on)` shows it without colours; `taste(x, y)` is the colour of the picture there;
+ * `fail(text)`; `redraw()` draws what lies over the picture; `bare(on)` shows it without colours; `taste(x, y)` is the colour of the picture there;
  * `follow(window, from, to, told)` finds the path of what is in the window; `log()`: whether the video is a log recording;
  * `still()`: the address of the picture on show before the adjustments.
  */
-export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow }) {
+export function makeGrade({ edit, time, sel, length, preview, commit, fail, redraw, bare, taste, follow, log, still: shownNow }) {
   const box = $('#grade'), dial = $('#grade-value'), name = $('#grade-name'), extra = $('#grade-extra'), rail = $('#grade-controls');
   let control = 'bright', hue = 0, channel = 'all', waiting = 0, seen = false, aiming = false, copied = null, plain = false, chasing = null; // seen: the place is shown; aiming: the next tap on the picture picks a colour
-  let mode = '', starting = false; // '' whole pictures; 'window', 'person' or 'back' the panel of one of them, 'part' before it is said which; `starting`: a new mask, not drawn yet
+  let mode = '', starting = false; // the kind of node worked on: '' colour, 'window' mask, 'person' or 'back', 'part' before it is said which; `starting`: a new mask, not drawn yet
+  let chosen = null, shownClip = ''; // the number of the chosen node in its clip; the clip the bar shows
   let sketching = false, stroke = null, node = -1; // drawing a window with the finger; the stroke so far; the point of the line that is chosen
 
-  /** The piece being adjusted (see gradeTarget); null before the first change. */
-  const target = () => starting && !sel() ? null : gradeTarget(edit(), mode, sel(), time());
-  const color = () => target()?.p.color || {};
-  /** Changes the colours; a copy is written each time, as the halves of a cut piece share theirs. */
+  const clip = () => nodeClip(edit(), sel(), time());
+  /** The node being adjusted: the chosen one if it is of the panel's kind, else the last of that kind in the clip; null before the first change. */
+  function target() {
+    const c = clip(), list = c?.p.nodes || [], mine = n => kindOf(n.color) === mode;
+    const n = starting ? -1 : list[chosen] && mine(list[chosen]) ? chosen : list.findLastIndex(mine);
+    return n < 0 ? null : { ...c, n, node: list[n] };
+  }
+  const color = () => target()?.node.color || {};
+  /** Changes the colours of the node; a copy is written each time, as the halves of a cut clip share theirs. */
   function set(fn) {
-    let on = target();
-    const added = !on;
-    if (added) {
-      const s = sel(), clip = mode && ['main', 'over'].includes(s?.lane) ? lanes(edit())[s.lane][s.i] : null; // what is made of a chosen clip lasts as long as it
-      on = { ...addLayer(edit(), clip ? clip.at : 0, clip ? clip.to - clip.from : length()), p: edit().adjust.at(-1) };
-    }
+    const c = clip();
+    if (!c) return fail('Đưa vạch tới một đoạn video để chỉnh.');
+    const on = target(), list = c.p.nodes || [], next = structuredClone(on?.node.color || {});
     plain = false; // a change is there to be seen
-    const next = structuredClone(on.p.color || {});
     if (mode === 'person' || mode === 'back') next.part = mode;
     fn(next);
-    on.p.color = next;
+    chosen = on ? on.n : list.length;
+    c.p.nodes = on ? list.with(on.n, { color: next }) : [...list, { color: next }]; // and a node that is changed is on again
     starting = false;
-    if (added && mode) choose({ lane: on.lane, i: on.i }); // so that the panel stays on it
     waiting ||= setTimeout(() => { waiting = 0; preview(true); }, 60);
   }
   const done = () => { clearTimeout(waiting); waiting = 0; commit(); show(); };
@@ -186,12 +188,12 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   /** The window where it stands now, following nothing any more. */
   const still = w => { const { path, ...rest } = windowAt(w, time()); return { ...rest, w: Math.round(rest.w), h: Math.round(rest.h) }; };
   async function track(w) {
-    const on = target(), l = on.lane === 'main' ? lanes(edit()).main[on.i] : on.p, id = on.p, t = time(), box = still(w);
+    const on = target(), l = lanes(edit())[on.lane][on.i], t = time(), box = still(w);
     chasing = 0; show();
     try {
       const { points, start, step } = await follow(box, l.at, Math.min(length(), l.at + l.to - l.from), p => { chasing = p; const b = extra.querySelector('#chase'); if (b) b.textContent = `Đang bám ${Math.round(p * 100)}%`; });
       chasing = null;
-      if (target()?.p !== id) return show(); // something else is being adjusted by now
+      if (target()?.p !== on.p || target().n !== on.n) return show(); // something else is being adjusted by now
       const at = windowAt({ ...box, path: { points, start, step, at: [0, 0] }, x: 0, y: 0 }, t);
       set(c => { c.window = { ...box, path: { points, start, step, at: [at.x, at.y] } }; }); done();
     } catch (e) { chasing = null; show(); fail('Không bám theo được: ' + e.message); }
@@ -213,20 +215,39 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
       chips([['off', 'Bỏ hút màu']], '', () => { set(c => { delete c.key; }); done(); }));
   }
 
+  const NAMES = { '': 'Màu', window: 'Mask', person: 'Người', back: 'Nền' };
+  const POWER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M7 6.500a8 8 0 1 0 10 0"/></svg>';
+  /** The chain of the clip: the picture as filmed, then its nodes in the order they are applied. */
+  function chain(c, on) {
+    $('#grade-nodes').replaceChildren(make('span', 'from', c ? 'Clip' : 'Không có đoạn nào ở đây'), ...(c?.p.nodes || []).map((n, i) => {
+      const item = make('div', n.off ? 'node off' : 'node'), pick = make('button', 'pick'), power = make('button', 'power');
+      pick.append(make('i', '', i + 1), make('span', '', NAMES[kindOf(n.color)]));
+      pick.ariaPressed = String(on?.n === i);
+      pick.onclick = () => { haptic('select'); enter(kindOf(n.color)); chosen = i; show(); };
+      power.innerHTML = POWER; power.ariaPressed = String(!n.off); power.ariaLabel = `${n.off ? 'Bật' : 'Tắt'} node ${i + 1}`;
+      power.onclick = () => { haptic('select'); const { off, ...rest } = n; c.p.nodes = c.p.nodes.with(i, off ? rest : { ...rest, off: true }); plain = false; done(); };
+      item.append(pick, power);
+      return item;
+    }));
+    $('#grade-nodes [aria-pressed=true].pick')?.parentNode.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
   function show() {
     if (box.hidden) return;
-    const on = target(), base = mode === 'window' ? 'window' : mode ? 'part' : '';
+    const c = clip(), on = target(), base = mode === 'window' ? 'window' : mode ? 'part' : '';
+    shownClip = c ? c.lane + c.i : '';
+    chain(c, on);
     if (mode && !on) control = base; // there is nothing to adjust until it is made
     if (control !== 'key') aiming = false;
     if (control !== 'window') { sketching = false; node = -1; }
     redraw();
     const now = color(), list = Object.keys(stored()), info = CONTROLS.find(c => c[0] === control);
-    $('#grade-title').textContent = mode ? (mode === 'window' ? 'Mask' : 'Tách người') : !on ? 'Chỉnh màu · lớp mới' : on.lane === 'adjust' ? `Lớp chỉnh màu ${on.p.row + 1}` : 'Chỉnh màu đoạn đang chọn';
-    $('#grade-drop').hidden = !on || !mode && on.lane !== 'adjust';
-    $('#grade-drop').textContent = mode === 'window' ? 'Xoá mask' : mode ? 'Bỏ tách' : 'Xoá lớp';
-    $('#grade-new').hidden = !!mode && mode !== 'window'; $('#grade-new').textContent = mode ? '+ Mask' : '+ Lớp';
+    $('#grade-title').textContent = mode ? (mode === 'window' ? 'Mask' : 'Tách người') : on ? `Node ${on.n + 1}` : 'Node mới';
+    $('#grade-drop').hidden = !on;
+    $('#grade-drop').textContent = 'Xoá node';
+    $('#grade-new').hidden = !!mode && mode !== 'window'; $('#grade-new').textContent = mode ? '+ Mask' : '+ Node';
     $('#bare').hidden = false; label();
-    $('#grade-all').hidden = !!mode || !on || on.lane === 'adjust';
+    $('#grade-all').hidden = !!mode || !on;
     name.textContent = info[1];
     box.dataset.control = control;
     const select = $('#lut');
@@ -287,11 +308,11 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     try {
       const t = time(), flat = log() && !grades(edit()).some(g => t >= g.start && t < g.end && logged(g.color));
       if (flat) { set(c => { c.log = { ...c.log, mode: 'on' }; }); done(); await new Promise(r => setTimeout(r, 1000)); } // a look is meant for ordinary colours, not for grey log
-      const now = await shownNow(), id = target()?.p;
+      const now = await shownNow(), id = target()?.node;
       if (!now) throw new Error('chưa lấy được khung hình đang xem.');
       const from = colours(await pointsOf(now)), to = colours(await pointsOf(url));
       if (from.length < 300 || to.length < 300) throw new Error('khung hình hoặc ảnh mẫu quá tối.');
-      if (target()?.p !== id) return tell(''); // something else is being adjusted by now
+      if (target()?.node !== id) return tell(''); // something else is being adjusted by now
       const { lut, strength, ...own } = inTable(color()), like = likeness(from.map(c => colour(c, own)), to); // the table comes after the dials of the same layer
       let n = 1; while (stored()[`Theo ảnh ${n}`]) n++;
       addLut(`Theo ảnh ${n}`, like); made.clear();
@@ -408,6 +429,8 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   }
   /** Draws the edge of the window over the picture. */
   function outline(ctx) {
+    const c = !box.hidden && clip();
+    if (!box.hidden && (c ? c.lane + c.i : '') !== shownClip) return show(); // the line has come to another clip
     const set = !box.hidden && masking() && color().window, w = set && windowAt(set, time()), { width: W, height: H } = ctx.canvas;
     if (stroke) { ctx.save(); ctx.lineWidth = W / 130; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#5aa2ff'; ctx.beginPath(); stroke.forEach(([a, b]) => ctx.lineTo(a * W, b * H)); ctx.stroke(); ctx.restore(); }
     if (!w || sketching) return;
@@ -423,19 +446,23 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   }
 
   $('#grade-new').onclick = () => {
-    if (mode) { starting = true; node = -1; choose(null); control = 'window'; return show(); }
-    const t = time(), s = addLayer(edit(), t < length() - 0.5 ? t : 0, t < length() - 0.5 ? length() - t : length()); choose(s); done();
+    if (mode) { starting = true; node = -1; control = 'window'; return show(); }
+    const c = clip();
+    if (!c) return;
+    chosen = (c.p.nodes || []).length; c.p.nodes = [...(c.p.nodes || []), { color: {} }]; done();
   };
   $('#grade-drop').onclick = () => {
     const on = target();
-    if (on?.lane === 'adjust') { choose(null); edit().adjust.splice(on.i, 1); done(); }
-    else if (on && mode) { set(c => { delete c.window; delete c.part; delete c.ground; }); done(); } // made on the clip itself by an earlier version
+    if (!on) return;
+    const left = on.p.nodes.toSpliced(on.n, 1);
+    if (left.length) on.p.nodes = left; else delete on.p.nodes;
+    chosen = null; done();
   };
   const label = () => { $('#bare').textContent = plain ? 'Đang xem gốc' : 'Xem gốc'; $('#bare').ariaPressed = String(plain); };
   const see = on => { plain = on; bare(on); label(); show(); };
   $('#bare').onclick = () => see(!plain);
   $('#grade-reset').onclick = () => { if (!target()) return; set(c => { for (const k of Object.keys(c)) if (!mode || k !== 'window' && k !== 'part') delete c[k]; }); done(); };
-  $('#grade-all').onclick = () => { const now = color(); for (const p of [...edit().main, ...edit().over]) if (!p.gap) p.color = structuredClone(now); done(); };
+  $('#grade-all').onclick = () => { const list = clip()?.p.nodes; if (!list) return; for (const p of [...edit().main, ...edit().over]) if (!p.gap) p.nodes = structuredClone(list); done(); };
 
   /** Before and after: offered while the panel is open, and whenever the video has colours of its own. */
   function compare() {
@@ -443,17 +470,16 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     $('#bare').hidden = box.hidden && !(document.documentElement.classList.contains('native') && edit() && grades(edit()).some(g => changes(g.color)));
   }
   const view = v => { box.dataset.view = v; box.scrollTop = 0; document.querySelectorAll('[data-grade]').forEach(x => { x.ariaPressed = String(x.dataset.grade === v); }); };
-  /** `kind`: '' the adjustments of whole pictures, 'window' the masks, 'part' the person and the background. */
+  /** What the panel works on from now: `kind` '' colour nodes, 'window' masks, 'person', 'back' or 'part' the person and the background. */
+  const enter = kind => {
+    mode = kind; starting = aiming = sketching = false; node = -1; stroke = null;
+    control = mode === 'window' ? 'window' : mode ? 'part' : ['window', 'part'].includes(control) ? 'bright' : control;
+    if (mode) view('adjust');
+    box.toggleAttribute('data-own', !!mode);
+  };
   const open = (on, kind = '') => {
-    if (on) {
-      mode = kind === 'part' ? ['person', 'back'].find(k => gradeTarget(edit(), k, sel(), time())) || 'part' : kind;
-      starting = false;
-      control = mode === 'window' ? 'window' : mode ? 'part' : ['window', 'part'].includes(control) ? 'bright' : control;
-      if (mode) view('adjust');
-      box.toggleAttribute('data-own', !!mode);
-    }
+    if (on) { enter(kind === 'part' ? clip()?.p.nodes?.map(n => kindOf(n.color)).findLast(k => k === 'person' || k === 'back') || 'part' : kind); chosen = null; }
     box.hidden = !on; $('#tools').hidden = on; aiming = sketching = false; node = -1; stroke = null; tell(''); if (plain) see(false); compare(); if (seen) { seen = false; preview(); } show(); redraw();
-    if (!on && mode && sel()?.lane === 'adjust') choose(null); // the next panel starts from what is under the line
   };
   document.querySelectorAll('[data-grade]').forEach(b => { b.onclick = () => {
     view(b.dataset.grade);

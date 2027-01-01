@@ -125,13 +125,13 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
     const name = lane === 'adjust' ? { window: 'Mask', person: 'Người', back: 'Nền' }[kindOf(p.color)] || 'Chỉnh màu' : lane === 'music' || lane === 'fx' ? file?.name || 'Âm thanh' : lane === 'voice' ? 'Giọng nói' : p.still ? 'Ảnh' : p.media ? 'Video ghép' : 'Video';
     el.style.cssText = `left:${x}px;top:${top}px;width:${Math.max(4, wide - 2)}px;height:${HIGH[lane]}px`;
     el.ariaLabel = `${name}, ${secs(p.to - p.from)}`; el.ariaPressed = String(on);
-    if (p.color && lane !== 'adjust') el.classList.add('graded');
+    if (p.nodes?.length) el.classList.add('graded');
     const pic = lane === 'main' || lane === 'over', heard = lane === 'main' && !p.media && !state().edit.voice; // the voice is drawn on the video until it has a track of its own
     if (pic) el.append(tiles(p, file));
     if (heard && file?.peaks) el.append(wave(lane, file, p.from, p.to, Math.max(4, wide - 2), 16));
     else if (!pic && file?.peaks) el.append(wave(lane, file, p.from, p.to, Math.max(4, wide - 2), HIGH[lane] - 12));
     if (lane === 'music') el.append(...ramps(p, i));
-    const about = w => [!pic && name, p.color && pic && 'màu', (on || p.media && pic) && secs(w)].filter(Boolean).join(' · '), label = make('small', '', about(p.to - p.from));
+    const about = w => [!pic && name, p.nodes?.length && pic && `${p.nodes.length} node`, (on || p.media && pic) && secs(w)].filter(Boolean).join(' · '), label = make('small', '', about(p.to - p.from));
     el.append(label);
     el.classList.toggle('quiet', heard && !!state().edit.mute);
     el.classList.toggle('off', !!p.off);
@@ -290,7 +290,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
           if (p.gap) return;
           const file = lane === 'adjust' ? null : files(p.media), y = y0 + (lane === 'adjust' ? p.row * (HIGH.adjust + GAP) : 0), now = () => piece(lane, p, i, y, file);
           if (at(lane, i) >= 0) out.push(...now());
-          else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, !!p.color, lane === 'adjust' && kindOf(p.color), !!p.off, y, base, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
+          else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, p.nodes?.length, lane === 'adjust' && kindOf(p.color), !!p.off, y, base, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
         });
       }
       if (lane === 'main') {

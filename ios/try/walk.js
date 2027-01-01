@@ -80,7 +80,7 @@ const tints = async (say, shot, go, nap) => {
   const turn = (e, v) => { e.value = v; for (const k of ['input', 'change']) e.dispatchEvent(new Event(k)); }, open = k => $(`[data-control=${k}]`).click();
   const put = async (k, v) => { open(k); await nap(50); turn($('#grade-value input'), v); await nap(50); }, chip = async text => { [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === text).click(); await nap(100); };
   const touch = async (x, y) => { const r = $('#frame').getBoundingClientRect(); $('#overlay').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(500); };
-  // masks and the person have panels of their own
+  // masks and the person have panels of their own; their node goes after each picture
   const own = async tool => { $('#grade-done').click(); $(tool).click(); await nap(150); };
   const back = async () => { if (!$('#grade').hasAttribute('data-own')) return; $('#grade-drop').click(); await nap(200); await own('#grade-tool'); };
   const all = [['goc', () => {}], ['glow', () => put('glow', 100)], ['halation', () => put('halation', 100)], ['suong', () => put('mist', 100)], ['da', () => put('skin', 100)], ['vien', () => put('fringe', 100)], ['tuoi', () => put('vibrance', 100)],
@@ -100,7 +100,7 @@ const tints = async (say, shot, go, nap) => {
     try { $('#grade-reset').click(); await nap(150); await act(); await nap(900); } catch (e) { say(`tint ${name}: ${e.message}`); }
     const img = new Image(); img.src = await grab(); await img.decode();
     ctx.drawImage(img, i % 4 * 300, Math.floor(i / 4) * 533, 300, 533); ctx.font = '30px sans-serif'; ctx.fillStyle = '#ff0'; ctx.fillText(name, i % 4 * 300 + 6, Math.floor(i / 4) * 533 + 32);
-    await back(); // the layer of a mask or of the person goes, and with it the showing
+    await back(); // the node of a mask or of the person goes, and with it the showing
   }
   const pale = await grab(); $('#bare').click(); await nap(900);
   const bare = await grab(); $('#bare').click(); await nap(900);
@@ -110,8 +110,15 @@ const tints = async (say, shot, go, nap) => {
   for (let i = 0; i < 900 && !document.querySelector('#grade-extra .hint')?.textContent.includes('chạy theo'); i++) await nap(200);
   say('following: ' + document.querySelector('#grade-extra .hint')?.textContent + ' ' + $('#chase')?.textContent + ' ' + $('#status-text').textContent);
   await shot('panel');
-  const layers = () => document.querySelectorAll('.piece.adjust').length, before = layers();
-  $('#grade-drop').click(); await nap(300); say(`layers ${before}, after deleting ${layers()}`);
+  const nodes = () => document.querySelectorAll('#grade-nodes .node').length, before = nodes();
+  $('#grade-drop').click(); await nap(300); say(`nodes ${before}, after deleting ${nodes()}`);
+  { // two nodes on the clip, then the second switched off and on
+    await own('#grade-tool'); await put('satur', -100); $('#grade-new').click(); await nap(200); await put('bright', -60); await nap(900);
+    const both = await grab(); await shot('nodes'); const power = () => [...document.querySelectorAll('#grade-nodes .power')].at(-1);
+    power().click(); await nap(900); const without = await grab(); await shot('nodeoff'); power().click(); await nap(900);
+    say(`node off: ${without === both ? 'THE SAME' : 'another picture'}, on again: ${await grab() === both ? 'yes' : 'NO'}`);
+    while (!$('#grade-drop').hidden) { $('#grade-drop').click(); await nap(200); }
+  }
   await own('#part-tool'); await chip('Nền'); await shot('ground'); await back(); $('#grade-reset').click(); await nap(700);
   const flat = await grab(), pick = async v => { $('#lut').value = v; $('#lut').dispatchEvent(new Event('change')); await nap(900); return grab(); };
   await pick('delog:'); // on a photo it does nothing: only recordings can be log

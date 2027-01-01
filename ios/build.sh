@@ -15,6 +15,8 @@ xcrun -sdk "$sdk" swiftc -O -swift-version 5 -target "$target" ${flags[@]+"${fla
 xcrun actool Assets.xcassets --compile "$app" --platform "$sdk" --minimum-deployment-target 17.0 --app-icon AppIcon --output-partial-info-plist icon.plist > /dev/null
 /usr/libexec/PlistBuddy -c 'Merge icon.plist' -c "Add :CFBundleSupportedPlatforms array" -c "Add :CFBundleSupportedPlatforms:0 string $platform" \
   -c "Add :DTPlatformName string $sdk" -c "Add :DTSDKName string $sdk$(xcrun -sdk "$sdk" --show-sdk-version)" "$app/Info.plist"
+# the version with nodes installs next to the one with layers (the walk on the simulator keeps the old name, which the workflow knows)
+[ "$sdk" != iphoneos ] || /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier app.capnhanh.nodes' -c 'Set :CFBundleDisplayName CN Node' "$app/Info.plist"
 rm icon.plist
 plutil -convert binary1 "$app/Info.plist"
 printf 'APPL????' > "$app/PkgInfo"

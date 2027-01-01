@@ -11,7 +11,8 @@
 //   fx:    [{ at, from, to, media, vol }]  sound effects
 //          auto: laid by chime() for the word said at that second of the video; own: since then moved by hand
 //   rung:  { auto: [by, media, at, from, to] } of all that chime() has laid, so that what was deleted stays away
-//   adjust: [{ at, from: 0, to, still: true, row, color }]  layers of colour adjustments (color.js) over everything below them;
+//   main[i].nodes, over[i].nodes: [{ color, off }]  the colour nodes of a clip, applied to it one after the other (color.js); one that is `off` is skipped;
+//   adjust: [{ at, from: 0, to, still: true, row, color }]  layers of colour adjustments over everything below them (not offered in this version);
 //          a piece of main or over may carry `color` of its own
 //          keys: [{ t, zoom }] on a piece of main: keyframes of the zoom, at times of its file, so they go where the clip goes
 //   mute:  the sound of every clip is off; music, effects and a voice on its own track are not
@@ -22,7 +23,7 @@ const len = p => p.to - p.from, end = p => p.at + len(p), near = 1e-3;
 export const fresh = duration => ({ main: [{ from: 0, to: duration }], over: [], voice: null, music: [], fx: [], adjust: [], loud: 1 });
 /** Nothing edited yet: the video plays and exports as it is. */
 export const untouched = (edit, duration) => edit.main.length === 1 && !edit.main[0].media && edit.main[0].from === 0 && edit.main[0].to === duration &&
-  !edit.over.length && !edit.voice && !edit.music.length && !edit.fx.length && !edit.adjust?.length && !edit.main[0].color && !edit.main[0].off && edit.loud === 1 && !edit.mute;
+  !edit.over.length && !edit.voice && !edit.music.length && !edit.fx.length && !edit.adjust?.length && !edit.main[0].nodes?.length && !edit.main[0].off && edit.loud === 1 && !edit.mute;
 
 /** Every track with the place of its pieces, and how long the whole lasts. */
 export function lanes(edit) {
@@ -53,24 +54,30 @@ export function shots(edit) {
 /** Where colours are changed, in the order of applying: [{ start, end, color }], first those of the clips, then the layers from the lowest row up. */
 export function grades(edit) {
   const { main, over, adjust, length } = lanes(edit), out = [];
-  const put = (start, stop, color) => { if (color && Math.min(stop, length) - start > near) out.push({ start, end: Math.min(stop, length), color }); };
+  const put = (start, stop, colors) => { if (Math.min(stop, length) - start > near) for (const color of colors) if (color) out.push({ start, end: Math.min(stop, length), color }); };
+  const on = p => p.off ? [] : (p.nodes || []).filter(n => !n.off).map(n => n.color);
   for (const p of main) { // under a picture that covers it, the colour of the clip is not seen
     let t = p.at;
-    const color = p.off ? null : p.color;
-    for (const o of over) if (!o.off && end(o) > t && o.at < end(p)) { put(t, o.at, color); t = end(o); }
-    put(t, end(p), color);
+    const colors = on(p);
+    for (const o of over) if (!o.off && end(o) > t && o.at < end(p)) { put(t, o.at, colors); t = end(o); }
+    put(t, end(p), colors);
   }
-  for (const o of over) if (!o.off) put(o.at, end(o), o.color);
-  for (const l of [...adjust].sort((a, b) => a.row - b.row)) if (!l.off) put(l.at, end(l), l.color);
+  for (const o of over) if (!o.off) put(o.at, end(o), on(o));
+  for (const l of [...adjust].sort((a, b) => a.row - b.row)) if (!l.off) put(l.at, end(l), [l.color]);
   return out;
 }
 /** What an adjustment is limited to: a drawn mask, the person, the background behind them, or nothing. */
 export const kindOf = c => c?.window ? 'window' : c?.part || (c?.ground ? 'back' : '');
-/** The piece a panel of one kind works on: the chosen one when it is of that kind, else the top such layer at t. The panel of whole pictures ('') takes whatever is chosen. */
-export function gradeTarget(edit, kind, sel, t) {
-  if (sel && ['main', 'over', 'adjust'].includes(sel.lane)) { const p = edit[sel.lane][sel.i]; if (!kind || kindOf(p.color) === kind) return { ...sel, p }; }
-  const p = lanes(edit).adjust.filter(l => t >= l.at - 0.001 && t < l.at + l.to && kindOf(l.color) === kind).sort((a, b) => b.row - a.row)[0];
-  return p ? { lane: 'adjust', i: edit.adjust.indexOf(p), p } : null;
+/** The clip whose nodes are worked on: the chosen one, else the one seen at t (a picture laid over covers the main one). */
+export function nodeClip(edit, sel, t) {
+  let lane = sel?.lane, i = sel?.i;
+  if (lane !== 'main' && lane !== 'over') {
+    const all = lanes(edit), inside = p => !p.gap && t >= p.at - 0.001 && t < p.at + len(p);
+    i = all.over.findLastIndex(p => !p.off && inside(p)); lane = 'over';
+    if (i < 0) { lane = 'main'; i = all.main.findIndex(inside); if (i < 0 && t >= all.shown - 0.001) i = all.main.findLastIndex(p => !p.gap); }
+  }
+  const p = edit[lane]?.[i];
+  return p && !p.gap ? { lane, i, p } : null;
 }
 /** Puts every layer in the lowest row where it covers no other one; a layer keeps its row when it can. `first`: the one that was just moved. */
 export function stack(edit, first) {

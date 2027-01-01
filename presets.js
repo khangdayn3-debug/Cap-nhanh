@@ -3,26 +3,22 @@
 import * as T from './timeline.js';
 
 const round = v => Math.round(v * 1000) / 1000;
-const clean = color => { const c = structuredClone(color); if (c.window) delete c.window.path; return c; };
+const clean = nodes => structuredClone(nodes).map(n => { if (n.color.window) delete n.color.window.path; return n; }); // the way a window took belongs to its video
 /** The most frequent of a list of plain things. */
 const usual = list => { const all = list.map(v => JSON.stringify(v)); return all.length ? JSON.parse(all.toSorted((a, b) => all.filter(x => x === b).length - all.filter(x => x === a).length)[0]) : undefined; };
 
 /** `soundOf(media)`: the name of a sound in the library, if it is from there. */
 export function make(edit, look, soundOf) {
-  const { length } = T.lanes(edit), own = edit.main.filter(p => !p.media && !p.gap), tune = edit.music.find(p => soundOf(p.media));
+  const own = edit.main.filter(p => !p.media && !p.gap), tune = edit.music.find(p => soundOf(p.media));
   return {
-    look: { ...look }, clip: usual(own.map(p => p.color ? clean(p.color) : null)),
-    layers: (edit.adjust || []).map(l => ({ from: round(l.at / length), to: round(Math.min(1, (l.at + l.to) / length)), row: l.row, color: clean(l.color || {}) })),
+    look: { ...look }, nodes: usual(own.map(p => p.nodes?.length ? clean(p.nodes) : null)),
     cross: usual(T.cuts(edit).map(i => edit.main[i].enter || null)), loud: edit.loud, mute: !!edit.mute,
     music: tune && { sound: soundOf(tune.media), vol: tune.vol, rise: tune.rise, fall: tune.fall }
   };
 }
-/** Puts the preset on an edit in place of its own colours; layers take the same part of the video as before. The music and the look are up to the caller. */
-export function wear(edit, { clip, layers, cross, loud, mute }) {
-  const { length } = T.lanes(edit);
-  for (const p of edit.main) if (!p.media && !p.gap) { if (clip) p.color = structuredClone(clip); else delete p.color; }
-  edit.adjust = layers.filter(l => l.to > l.from).map(l => ({ at: l.from * length, from: 0, to: Math.max(0.2, (l.to - l.from) * length), still: true, row: l.row, color: structuredClone(l.color) }));
-  T.stack(edit);
+/** Puts the preset on an edit: its nodes go on every clip of the video in place of their own. The music and the look are up to the caller. */
+export function wear(edit, { nodes, cross, loud, mute }) {
+  for (const p of edit.main) if (!p.media && !p.gap) { if (nodes) p.nodes = structuredClone(nodes); else delete p.nodes; }
   if (cross !== undefined) T.cross(edit, T.cuts(edit), cross?.kind, cross?.secs, cross?.quiet);
   edit.loud = loud; if (mute) edit.mute = true; else delete edit.mute;
 }
