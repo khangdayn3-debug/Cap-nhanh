@@ -11,7 +11,7 @@ async function planOf({ shots, sounds, length }, fileOf) {
 /** Same as makePlayer() in player.js. The picture lies under the page; `video`, the element of the browser, stays empty. */
 export function makeFilm(video, fileOf, on) {
   const stage = video.closest('#stage');
-  let edit = null, look = null, known = '', colors = null, colored = '', turn = 0, waiting = 0, now = 0, going = false, clock = 0; // clock: when `now` was told, 0 until the film runs
+  let edit = null, look = null, known = '', colors = null, colored = '', keys = [], keyed = '[]', turn = 0, waiting = 0, now = 0, going = false, clock = 0; // clock: when `now` was told, 0 until the film runs
   video.hidden = true;
   const time = () => edit && going && clock ? Math.min(edit.length, now + (performance.now() - clock) / 1000) : now;
 
@@ -29,7 +29,7 @@ export function makeFilm(video, fileOf, on) {
     const mine = ++turn;
     now = time(); clock = 0;
     try {
-      const plan = { ...await planOf(edit, fileOf), ...look, grade: colors };
+      const plan = { ...await planOf(edit, fileOf), ...look, grade: colors, keys };
       if (mine !== turn || !await call('load', { plan, t: now, play: going }) || mine !== turn) return;
       place(); on.ready(); on.draw();
     } catch (e) { if (mine === turn) { if (going) { going = false; on.pause(); } on.error(undefined); } }
@@ -68,6 +68,8 @@ export function makeFilm(video, fileOf, on) {
     load(next) { edit = next; now = Math.min(time(), edit.length); clock = 0; soon(); },
     /** The colour adjustments; changing them does not build the film anew. */
     grade(next) { const text = JSON.stringify(next); if (text !== colored) { colored = text; colors = next; call('grade', { grade: next }).then(() => on.draw(), () => {}); } },
+    /** The keyframes of the zoom; like the colours they do not build the film anew. */
+    zooms(next) { const text = JSON.stringify(next); if (text !== keyed) { keyed = text; keys = next; call('zooms', { keys: next }).then(() => on.draw(), () => {}); } },
     /** The colour of the picture before any adjustment at a place, in parts of the frame. */
     taste: (x, y) => call('taste', { x, y }),
     /** The address of the picture on show, before the adjustments and without captions. */
@@ -75,11 +77,11 @@ export function makeFilm(video, fileOf, on) {
     /** The path of what is in the window `w` now, through the film from one second to another. */
     async follow(w, from, to, told) {
       hear('following', told);
-      return call('follow', { plan: { ...await planOf(edit, fileOf), ...look, screens: [] }, t: time(), from, to, x: w.x, y: w.y, w: w.shape === 'round' ? w.w / 100 : 0.3, h: w.shape === 'round' ? w.h / 100 : 0.2 });
+      return call('follow', { plan: { ...await planOf(edit, fileOf), ...look, keys, screens: [] }, t: time(), from, to, x: w.x, y: w.y, w: w.shape === 'round' ? w.w / 100 : 0.3, h: w.shape === 'round' ? w.h / 100 : 0.2 });
     },
     /** The size of the frame, the moves of the camera and the captions that stand behind the speaker. */
     dress(next) { const text = JSON.stringify(next); if (text !== known) { known = text; look = next; soon(); } },
-    reset() { this.pause(); turn++; edit = null; now = 0; call('clear').catch(() => {}); },
+    reset() { this.pause(); turn++; edit = null; now = 0; keys = []; keyed = '[]'; call('clear').catch(() => {}); },
     /** The frame on show as a small picture, without captions. */
     async grab() {
       const url = await call('grab', { w: 264 }).catch(() => null);
@@ -101,10 +103,10 @@ export async function bakeAll(cues, size, look, each, signal) {
   }
 }
 /** Writes the finished video. Resolves to its file, or null when `signal` stopped it. */
-export async function shoot({ edit, fileOf, size, moves, grade, cues, look, name, onProgress, signal }) {
+export async function shoot({ edit, fileOf, size, moves, keys, grade, cues, look, name, onProgress, signal }) {
   const stop = () => { call('stop').catch(() => {}); };
   try {
-    const plan = { ...await planOf(edit, fileOf), ...size, moves, grade };
+    const plan = { ...await planOf(edit, fileOf), ...size, moves, keys, grade };
     await call('begin');
     await bakeAll(cues, size, look, (screen, i) => { onProgress(0.15 * (i + 1) / cues.length); return call('screen', { screen }); }, signal);
     signal.addEventListener('abort', stop);

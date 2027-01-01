@@ -43,8 +43,19 @@ globalThis.walk = async (say, shot, reload) => {
   $('[data-tab=style]').click(); await nap(300); $('#sfx').click(); await nap(1500);
   $('[data-tab=cut]').click(); await nap(800); say(pieces() + ' ' + $('#total').textContent); await go(13); await shot('photo');
   await tints(say, shot, go, nap);
+  // a keyframe and back again, then the other shapes and the screen without bars
+  const total = $('#total').textContent, dots = () => document.querySelectorAll('.diamond').length;
+  await go(2); $('#key-add').click(); await nap(300); await go(4); $('#key-add').click(); await nap(300);
+  const size = $('#zoom-size'); size.value = 180; for (const e of ['input', 'change']) size.dispatchEvent(new Event(e)); await nap(900);
+  say(`keyframes ${dots()}, zoom ${size.value}`); await shot('keys'); $('#zoom-done').click();
+  for (let i = 0; i < 5 && dots(); i++) { $('#undo').click(); await nap(500); }
+  say(`after undo: keyframes ${dots()}, length ${$('#total').textContent === total ? 'kept' : 'CHANGED'}`);
+  document.querySelector('[data-group=ratio]').click(); $('[data-shape="1:1"]').click(); await nap(900); say(`1:1 frame ${$('#frame').offsetWidth}x${$('#frame').offsetHeight}`); await shot('square');
+  $('[data-shape=source]').click(); $('#unpick').click(); await nap(600);
+  $('#full').click(); await nap(900); await shot('full'); $('#full').click(); await nap(600);
+  $('#res').click(); await nap(300);
+  if ($('#size').open) { say([...document.querySelectorAll('#size small')].map(s => s.textContent).join(' / ')); await shot('size'); $('#size [value="1080"]').click(); await nap(300); }
   t0 = performance.now(); $('#export').click(); const seen = [];
-  if ($('#size').open) { say([...document.querySelectorAll('#size small')].map(s => s.textContent).join(' / ')); await shot('size'); $('#size [value="1080"]').click(); }
   const said = await till('the export', () => { const s = $('#status-text').textContent; if (s !== seen.at(-1)) seen.push(s); return /^(Xong|Xuất lỗi)/.test(s) && s; }, 420); // a simulated phone has no chip for 10-bit video
   say(said + ' after ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s; ' + seen.slice(0, 3).join(' / ')); await shot('done');
   if (!reload) return true;

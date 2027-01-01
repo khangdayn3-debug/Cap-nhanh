@@ -34,7 +34,13 @@ final class Stage: UIView {
     private var now: Double { let t = player.currentTime().seconds; return t.isFinite ? t : 0 }
     private func tick() { if going, player.rate > 0 { tell("tick", now) } }
 
-    private var painter: Painter?, colors: Grade?
+    private var painter: Painter?, colors: Grade?, keys: [[Double]]?
+    /// New keyframes of the zoom: like the colours, only the picture is made again.
+    func zooms(_ next: [[Double]]) {
+        keys = next
+        painter?.keys = next
+        redraw()
+    }
     /// New colours for the film on show: only its picture is made again, not the film.
     func grade(_ next: Grade) {
         colors = next
@@ -58,6 +64,7 @@ final class Stage: UIView {
         guard mine == turn else { return false }
         painter = film.painter
         if let colors { painter?.grade = colors } // they may have changed while the film was built
+        if let keys { painter?.keys = keys }
         if let shown = Compositor.shown { // stays in sight until the new film has its first picture
             let image = CIImage(cvPixelBuffer: shown, options: [.colorSpace: NSNull()])
             last.image = ink.createCGImage(image, from: image.extent).map { UIImage(cgImage: $0) }
@@ -109,7 +116,7 @@ final class Stage: UIView {
             aiming = false
         }
     }
-    func clear() { turn += 1; painter = nil; colors = nil; going = false; player.pause(); player.replaceCurrentItem(with: nil); last.image = nil; Compositor.shown = nil; Source.forget() }
+    func clear() { turn += 1; painter = nil; colors = nil; keys = nil; going = false; player.pause(); player.replaceCurrentItem(with: nil); last.image = nil; Compositor.shown = nil; Source.forget() }
 
     /// The picture on show, without the page's captions.
     /// `plain`: before the adjustments and without captions.

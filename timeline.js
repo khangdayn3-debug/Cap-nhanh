@@ -13,6 +13,7 @@
 //   rung:  { auto: [by, media, at, from, to] } of all that chime() has laid, so that what was deleted stays away
 //   adjust: [{ at, from: 0, to, still: true, row, color }]  layers of colour adjustments (color.js) over everything below them;
 //          a piece of main or over may carry `color` of its own
+//          keys: [{ t, zoom }] on a piece of main: keyframes of the zoom, at times of its file, so they go where the clip goes
 //   mute:  the sound of every clip is off; music, effects and a voice on its own track are not
 import { KINDS } from './transitions.js';
 const SHORT = 0.2, LONG = 60, LAYER = 36000; // seconds: the shortest piece, the longest photo, the longest layer
@@ -181,6 +182,49 @@ export function headsOn(heads, edit, step) {
     const t = i * step, s = list.find(s => t >= s.start && t < s.end);
     return !s || s.media || s.gap ? 1 : heads[Math.round((s.from + t - s.start) / step)] ?? 1;
   });
+}
+
+/* ---------- keyframes of the zoom ---------- */
+/** The value at t on the straight lines through [[t, v]], held beyond both ends; 1 without points. */
+export function ramp(points, t) {
+  const i = points.findIndex(p => p[0] > t);
+  if (i < 0) return points.at(-1)?.[1] ?? 1;
+  if (!i) return points[0][1];
+  const [a, x] = points[i - 1], [b, y] = points[i];
+  return x + (y - x) * (t - a) / (b - a);
+}
+/** How far piece p is zoomed in at second t of its file. */
+export const zoomOf = (p, t) => ramp((p.keys || []).map(k => [k.t, k.zoom]), t);
+/** The zoom over the whole edit as [[seconds, zoom]], empty when there is no keyframe. */
+export function zooms(edit) {
+  const { main } = lanes(edit);
+  if (!main.some(p => p.keys?.length)) return [];
+  return main.flatMap(p => [[p.at, zoomOf(p, p.from)], ...(p.keys || []).filter(k => k.t > p.from + near && k.t < p.to - near).map(k => [p.at + k.t - p.from, k.zoom]), [end(p) - near, zoomOf(p, p.to)]]);
+}
+/** The clip under t and the time of its file there: { i, t }, or null over an empty stretch. */
+export function clipAt(edit, t) {
+  const { main, shown } = lanes(edit), i = main.findIndex(p => t >= p.at - near && (t < end(p) - near || end(p) >= shown - near && t <= shown + near));
+  return i < 0 || main[i].gap ? null : { i, t: main[i].from + Math.max(0, t - main[i].at) };
+}
+/** The keyframe of the clip under t that is within a tenth of a second, or undefined. */
+export function keyAt(edit, t) { const c = clipAt(edit, t); return c && edit.main[c.i].keys?.find(k => Math.abs(k.t - c.t) < 0.1); }
+/** Keyframes that can be seen, as moments of the edit. */
+export const keyTimes = edit => lanes(edit).main.flatMap(p => (p.keys || []).filter(k => k.t >= p.from - near && k.t <= p.to + near).map(k => p.at + k.t - p.from));
+/** Sets how far the picture is zoomed in at t, in the keyframe that is there or a new one. The list is written anew: halves of a cut clip share it. */
+export function setKey(edit, t, zoom) {
+  const c = clipAt(edit, t);
+  if (!c) return false;
+  const p = edit.main[c.i], old = keyAt(edit, t);
+  p.keys = [...(p.keys || []).filter(k => k !== old), { t: old?.t ?? c.t, zoom }].sort((a, b) => a.t - b.t);
+  return true;
+}
+export function dropKey(edit, t) {
+  const old = keyAt(edit, t);
+  if (!old) return false;
+  const p = edit.main[clipAt(edit, t).i];
+  p.keys = p.keys.filter(k => k !== old);
+  if (!p.keys.length) delete p.keys;
+  return true;
 }
 
 /* ---------- changes ---------- */

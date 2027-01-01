@@ -15,6 +15,7 @@ struct Plan: Decodable {
     let shots: [Shot], sounds: [Sound], moves: [Move]
     var screens: [Screen]?
     var grade: Grade?
+    var keys: [[Double]]? // keyframes of the zoom, [seconds, zoom], on top of the moves
 }
 
 /** Colour adjustments (grade.js): tables of colours by name, and where each applies, in order. */
@@ -93,10 +94,13 @@ final class Painter {
     private var colors: Grade?
     /// Set from the page while the film plays, read where the frames are made.
     var grade: Grade? { get { lock.withLock { colors } } set { lock.withLock { colors = newValue } } }
+    private var pinned: [[Double]]
+    var keys: [[Double]] { get { lock.withLock { pinned } } set { lock.withLock { pinned = newValue } } }
 
     init(_ plan: Plan, live: Bool = false) {
         self.plan = plan
         colors = plan.grade
+        pinned = plan.keys ?? []
         W = Double(plan.width); H = Double(plan.height)
         full = CGRect(x: 0, y: 0, width: plan.width, height: plan.height)
         matte = Matte(width: W, height: H, live: live)
@@ -263,8 +267,17 @@ final class Painter {
     }
 
     private func zoom(_ t: Double) -> Double {
-        guard let m = plan.moves.last(where: { t >= $0.start }) else { return 1 }
-        return m.from + (m.to - m.from) * (1 - pow(1 - pow(min(1, (t - m.start) / 0.7), 1.5), 4))
+        var z = 1.0
+        if let m = plan.moves.last(where: { t >= $0.start }) { z = m.from + (m.to - m.from) * (1 - pow(1 - pow(min(1, (t - m.start) / 0.7), 1.5), 4)) }
+        return z * pinnedZoom(t)
+    }
+    /// ramp() of timeline.js.
+    private func pinnedZoom(_ t: Double) -> Double {
+        let points = keys
+        guard let i = points.firstIndex(where: { $0[0] > t }) else { return points.last?[1] ?? 1 }
+        if i == 0 { return points[0][1] }
+        let a = points[i - 1], b = points[i]
+        return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0])
     }
 
     private func crossing(_ i: Int, _ t: Double) -> (String, Double, Double)? {

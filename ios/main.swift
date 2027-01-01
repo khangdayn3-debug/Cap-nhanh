@@ -29,7 +29,7 @@ final class Page: UIViewController, WKNavigationDelegate, WKUIDelegate {
         web.isOpaque = false
         web.backgroundColor = .clear // any other colour is painted right behind the page, over the preview
         web.scrollView.backgroundColor = .clear
-        view.backgroundColor = UIColor(red: 14 / 255, green: 15 / 255, blue: 19 / 255, alpha: 1)
+        view.backgroundColor = UIColor(red: 11 / 255, green: 11 / 255, blue: 13 / 255, alpha: 1)
         web.scrollView.contentInsetAdjustmentBehavior = .never // the page keeps clear of the notch itself
         view.addSubview(web)
         web.scrollView.insertSubview(core.stage, at: 0) // below the page and moving along with it

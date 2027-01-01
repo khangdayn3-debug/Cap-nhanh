@@ -21,6 +21,8 @@ App là một trang web (JavaScript thuần + Vite, không framework) chạy tro
 Dễ nhầm:
 - Chỉnh màu chỉ có trong app iPhone, trình duyệt ẩn nút này. Muốn xem bảng màu trong trình duyệt thì gọi `document.querySelector('#grade-tool').click()`.
 - Chiều cao tính từ trên xuống ở trang, từ dưới lên trong Core Image.
+- Giao diện: biến thiết kế (màu, cỡ, thời gian chuyển động) ở `:root` trong `style.css`. Nút dưới cùng hiện theo `data-on` (`tools()` trong `main.js`). Có animation mới thì phải tắt được bằng `prefers-reduced-motion`.
+- Khung hình chính chỉ cho phóng to (`keys` trên đoạn chính). `T.ramp` trong `timeline.js` và `pinnedZoom` trong `ios/Look.swift` phải tính giống nhau.
 - Ghép hình dùng giá trị màu nguyên bản (working colour space là `NSNull`), đừng thêm chuyển đổi màu.
 - Trong `ios/`, các file `*.swift` nằm ngay thư mục này được biên dịch chung vào app; thêm file mới không cần khai báo. Riêng bước Paint trong `.github/workflows/ios.yml` liệt kê file bằng tay.
 - File trong repo lẫn cả CRLF và LF, giữ nguyên kiểu xuống dòng khi sửa.
@@ -56,10 +58,10 @@ Repo riêng tư nên mỗi lượt build trừ vào hạn mức GitHub Actions h
 
 Chỉ cần thử màu, tách người và bám theo thì ghi `[paint]` trong tin nhắn commit: chạy khoảng 2 phút, không ra IPA. Nếu lượt build bị huỷ sau 15 phút với lỗi `not acquired by Runner` thì GitHub đang thiếu máy Mac, chạy lại sau.
 
-## Tình trạng ngày 31/12/2026
+## Tình trạng ngày 02/01/2027
 
-- Bản mới nhất: commit `1e67787`, file `C:\autocap\ios\CapNhanh-2.6.ipa`. Bấm Xuất thì hỏi 4K hay 1080p (`askSize` trong `main.js`). Đã qua các bài thử trên GitHub, chưa thử trên iPhone thật.
-- Bản trước: commit `b0c144c`, file `C:\autocap\ios\CapNhanh-2.2.ipa`.
+- Bản 3.0: giao diện mới kiểu CapCut, khung hình chính, hoàn tác/làm lại, nút chọn 1080P/4K ở thanh trên (Xuất không hỏi nữa). File giao để ở thư mục `ipa\` của dự án (người dùng yêu cầu; không commit). Chưa thử trên iPhone thật.
+- Bản trước: commit `1e67787`, file `C:\autocap\ios\CapNhanh-2.6.ipa`.
 - Người dùng muốn video log mặc định giữ đúng màu file gốc như CapCut, chỉ delog khi chọn (`log.mode` là `on`). Đừng tự chuyển màu.
 - Việc còn lại: chuyển model tách người (`Matte.mlmodelc`) ra khỏi IPA, tải trong app như Whisper. Cần chỗ công khai để đặt file, hỏi người dùng trước khi đưa lên.
 - Robust Video Matting dùng giấy phép GPL-3.0: cần xem lại nếu phát hành app công khai.

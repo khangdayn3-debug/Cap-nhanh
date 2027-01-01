@@ -1,8 +1,15 @@
 // The timeline on screen. It scrolls under a fixed line, the moment being shown. Tap a piece to choose it, then pull its
 // ends or drag it, a picture also up or down to the other row: while the magnet is on, a piece of the main track changes places with the others. Two fingers change the scale.
-import { lanes, reach, space, trim, move, slot, reorder, landing, joints, cuts, edges, snap } from './timeline.js';
+import { lanes, reach, space, trim, move, slot, reorder, landing, joints, cuts, edges, snap, keyTimes } from './timeline.js';
+import { haptic } from './lib/core.js';
 
-const TILE = 40, WAVE = { main: '#3fd6ab', voice: '#3fd6ab', music: '#b795ff', fx: '#ff8fa6' }, HIGH = { cues: 32, over: 44, main: 54, voice: 34, music: 34, fx: 34, adjust: 28 }, GAP = 5;
+const TILE = 40, WAVE = { main: '#3fd6ab', voice: '#a7f3e4', music: '#e3d3ff', fx: '#bfe4ff' }, HIGH = { cues: 30, over: 44, main: 56, voice: 34, music: 34, fx: 30, adjust: 28 }, GAP = 6;
+const ROWS = ['main', 'over', 'cues', 'voice', 'music', 'fx', 'adjust']; // from the top
+const SIGNS = { // what a row holds, shown beside its start
+  over: '<rect x="3" y="3" width="18" height="18" rx="3"/><rect x="11" y="11" width="7" height="7" rx="1.5"/>', cues: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>', voice: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/>',
+  music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>', fx: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', adjust: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/>'
+};
+const two = n => String(n).padStart(2, '0');
 export const PEAKS = 20; // loudness values per second
 
 /** Loudness over time, 0 to 255, for the drawn wave. */
@@ -19,12 +26,13 @@ export function peaksOf(samples, rate) {
 }
 
 /**
- * `state()` gives { edit, cues, length, files: media => ({ name, duration, peaks, thumbs }) }; `player` is moved by scrolling;
+ * `state()` gives { edit, cues, length, cover, files: media => ({ name, duration, peaks, thumbs }) }; `player` is moved by scrolling;
+ * `setCover()` takes the picture on show for the project;
  * `change(fn)` runs an edit; `chosen()` hears that the selection changed; `cue(i, again)` that a caption was tapped, `again` when it was chosen before;
  * `cross(i)` that the mark between piece i of the main track and the one before it was tapped, `crossed()` tells which one is open;
  * `addFx()` that the empty track of effects was tapped; `climb(sel, t)` moves a picture to the other row, to start at t.
  */
-export function makeStrip(box, player, { state, change, chosen, cue, addFx, climb, cross, crossed }) {
+export function makeStrip(box, player, { state, change, chosen, cue, addFx, climb, cross, crossed, setCover }) {
   const rail = box.firstElementChild, make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
   let scale = 62, sels = [], many = false, count = 0, dragged = false; // pixels per second; chosen { lane, i }, captions under 'cues'; whether taps add up; captions there were
   const at = (lane, i) => sels.findIndex(s => s.lane === lane && s.i === i);
@@ -83,7 +91,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
     on.onpointermove = e => {
       x = e.clientX; if (tall) y = e.clientY - y0;
       if (!dragged && Math.abs(x - x0) < 4 && Math.abs(y) < 10) return;
-      if (!dragged) { dragged = true; turn = requestAnimationFrame(side); }
+      if (!dragged) { dragged = true; turn = requestAnimationFrame(side); haptic(); }
       go();
     };
     on.onpointerup = on.onpointercancel = e => {
@@ -95,7 +103,8 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
 
   /** The line that shows what a dragged end has snapped to. */
   const guide = make('i', 'guide');
-  function guided(mark) { if (mark === null) return guide.remove(); guide.style.left = mark * scale + 'px'; if (!guide.isConnected) rail.append(guide); }
+  let stuck = null; // the mark last snapped to, so that each is felt once
+  function guided(mark) { if (mark !== null && mark !== stuck) haptic('select'); stuck = mark; if (mark === null) return guide.remove(); guide.style.left = mark * scale + 'px'; if (!guide.isConnected) rail.append(guide); }
 
   /** Slopes where music swells and falls, crossed where it blends into the next. */
   function ramps(p, i) {
@@ -106,7 +115,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
       return el;
     });
   }
-  function piece(lane, p, i, top, file) {
+  function piece(lane, p, i, top, file) { // `base`: where the main row stands
     const el = make('button', 'piece ' + lane), wide = (p.to - p.from) * scale, x = p.at * scale, on = at(lane, i) >= 0, sel = { lane, i };
     const name = lane === 'adjust' ? 'Chỉnh màu' : lane === 'music' || lane === 'fx' ? file?.name || 'Âm thanh' : lane === 'voice' ? 'Giọng nói' : p.still ? 'Ảnh' : p.media ? 'Video ghép' : 'Video';
     el.style.cssText = `left:${x}px;top:${top}px;width:${Math.max(4, wide - 2)}px;height:${HIGH[lane]}px`;
@@ -123,12 +132,12 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
     el.onclick = () => dragged || tap(sel);
     if (!on) return [el];
     const { edit } = state(), slide = (list, d, y = 0) => { for (const q of list) q.style.translate = `${d * scale}px ${y}px`; };
-    const tall = pic && sels.length === 1, down = y => lane === 'over' ? Math.max(0, y) : Math.min(0, y), far = y => tall && Math.abs(down(y)) > HIGH.over * 0.6, land = make('i', 'land');
+    const tall = pic && sels.length === 1, down = y => lane === 'over' ? Math.min(0, y) : Math.max(0, y), far = y => tall && Math.abs(down(y)) > HIGH.over * 0.6, land = make('i', 'land');
     /** Shows that the piece goes to the other row, and in the main one between which pieces. */
     const aim = (d, y) => {
       el.classList.toggle('far', far(y));
       if (lane !== 'over' || !far(y)) return land.remove();
-      land.style.cssText = `left:${landing(edit, p.at + d, p.to - p.from).at * scale - 3}px;top:${top + HIGH.over + GAP}px;height:${HIGH.main}px`;
+      land.style.cssText = `left:${landing(edit, p.at + d, p.to - p.from).at * scale - 3}px;top:${base}px;height:${HIGH.main}px`;
       if (!land.isConnected) rail.append(land);
     };
     if (lane !== 'main' || edit.free) {
@@ -173,10 +182,27 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
     return [el, ...ends];
   }
 
+  /** Beside the start of the clips: the picture of the project, taken from what is on show. */
+  function cover(url, top) {
+    const el = make('button', 'cover');
+    el.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Bìa';
+    el.style.cssText = `top:${top}px;height:${HIGH.main}px`;
+    if (url) el.style.backgroundImage = `linear-gradient(rgb(0 0 0 / .35), rgb(0 0 0 / .35)), url(${url})`;
+    el.ariaLabel = 'Lấy khung hình đang xem làm ảnh bìa';
+    el.onclick = () => dragged || setCover();
+    return el;
+  }
+  function sign(lane, top) {
+    const el = make('i', 'lane');
+    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGNS[lane]}</svg>`;
+    el.style.cssText = `top:${top}px;height:${HIGH[lane]}px`;
+    return el;
+  }
+
   /** Beside the start of the clips: turns the sound of all of them off and on. */
   function hush(off, top) {
     const el = make('button', 'hush');
-    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z${off ? 'M16 9.5l5 5M21 9.5l-5 5' : 'M15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12'}"/></svg>${off ? 'Bật' : 'Tắt'} tiếng clip`;
+    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z${off ? 'M16 9.5l5 5M21 9.5l-5 5' : 'M15.5 9a4 4 0 0 1 0 6M18.5 6a8 8 0 0 1 0 12'}"/></svg>${off ? 'Bật' : 'Tắt'} tiếng`;
     el.style.cssText = `top:${top}px;height:${HIGH.main}px`;
     el.ariaPressed = String(!!off);
     el.onclick = () => change(edit => { edit.mute = !edit.mute; });
@@ -196,53 +222,75 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
     }));
   }
 
+  let base = 24; // the top of the main row
   function draw() {
     if (!seen()) return;
     obey();
-    const { edit, cues, length, files } = state(), all = lanes(edit), half = box.clientWidth / 2, out = [];
+    const { edit, cues, length, files, cover: thumb } = state(), all = lanes(edit), half = box.clientWidth / 2, out = [];
     const left = sels.filter(s => s.lane === 'cues' ? cues.length === count && cues[s.i] : (s.lane !== 'voice' || edit.voice) && all[s.lane][s.i] && !all[s.lane][s.i].gap);
     count = cues.length;
     if (left.length < sels.length) { sels = left; chosen(); }
     rail.style.cssText = `margin-left:${half}px;width:${length * scale + half}px`;
     const step = [1, 2, 5, 10, 30, 60, 300].find(s => s * scale >= 56) || 600;
-    for (let t = 0; t <= length; t += step) out.push(same(['tick', t, scale], () => {
-      const mark = make('span', 'tick', `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
-      mark.style.left = t * scale + 'px';
-      return mark;
-    }));
-    let top = 24;
-    cues.forEach((c, i) => {
-      const text = c.words.map(w => w.text).join(' '), on = at('cues', i) >= 0;
-      out.push(same(['cue', i, c.start, c.end, c.words[0].off, on, scale, length, text], () => {
-      const el = make('button', 'piece cues', text);
-      el.style.cssText = `left:${c.start * scale}px;top:${top}px;width:${Math.max(3, (Math.min(c.end, length) - c.start) * scale - 2)}px;height:${HIGH.cues}px`;
-      el.classList.toggle('off', !!c.words[0].off);
-      el.ariaPressed = String(on);
-      el.onclick = () => { if (dragged) return; const again = at('cues', i) >= 0 && sels.length === 1; if (!again || many) tap({ lane: 'cues', i }); cue(i, again && !many); };
-      return el;
+    for (let t = 0; t <= length; t += step) {
+      out.push(same(['tick', t, scale], () => {
+        const mark = make('span', 'tick', `${two(Math.floor(t / 60))}:${two(t % 60)}`);
+        mark.style.left = t * scale + 'px';
+        return mark;
       }));
-    });
-    top += HIGH.cues + GAP;
-    for (const lane of ['over', 'main', 'adjust', 'voice', 'music', 'fx']) {
-      if (lane === 'fx' && !all.fx.length) {
-        const add = make('button', 'none');
-        add.append(make('span', '', '+ Hiệu ứng âm thanh'));
-        add.style.cssText = `left:0;width:${Math.max(180, length * scale)}px;top:${top}px;height:${HIGH.fx}px`;
-        add.onclick = () => dragged || addFx();
-        out.push(add);
-      } else if (lane === 'voice' && !edit.voice || !all[lane].length) continue;
-      all[lane].forEach((p, i) => {
-        if (p.gap) return;
-        const file = lane === 'adjust' ? null : files(p.media), y = top + (lane === 'adjust' ? p.row * (HIGH.adjust + GAP) : 0), now = () => piece(lane, p, i, y, file);
-        if (at(lane, i) >= 0) out.push(...now());
-        else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, !!p.color, y, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
-      });
-      if (lane === 'main') out.push(hush(edit.mute, top), ...marks(edit, all.main, top));
-      if (lane === 'main') box.parentElement.style.setProperty('--main', top + 'px');
+      if (t + step / 2 <= length) out.push(same(['dot', t, scale], () => { const dot = make('span', 'tick', '·'); dot.style.left = (t + step / 2) * scale + 'px'; return dot; }));
+    }
+    let top = 24;
+    diamonds = [];
+    for (const lane of ROWS) {
+      const y0 = top;
+      if (lane === 'cues') {
+        if (!cues.length) continue;
+        cues.forEach((c, i) => {
+          const text = c.words.map(w => w.text).join(' '), on = at('cues', i) >= 0;
+          out.push(same(['cue', i, c.start, c.end, c.words[0].off, on, y0, scale, length, text], () => {
+            const el = make('button', 'piece cues', text);
+            el.style.cssText = `left:${c.start * scale}px;top:${y0}px;width:${Math.max(3, (Math.min(c.end, length) - c.start) * scale - 2)}px;height:${HIGH.cues}px`;
+            el.classList.toggle('off', !!c.words[0].off);
+            el.ariaPressed = String(on);
+            el.onclick = () => { if (dragged) return; const again = at('cues', i) >= 0 && sels.length === 1; if (!again || many) tap({ lane: 'cues', i }); cue(i, again && !many); };
+            return el;
+          }));
+        });
+      } else {
+        if (lane === 'fx' && !all.fx.length) {
+          const add = make('button', 'none');
+          add.append(make('span', '', '+ Hiệu ứng âm thanh'));
+          add.style.cssText = `left:0;width:${Math.max(180, length * scale)}px;top:${top}px;height:${HIGH.fx}px`;
+          add.onclick = () => dragged || addFx();
+          out.push(add);
+        } else if (lane === 'voice' && !edit.voice || !all[lane].length) continue;
+        if (lane === 'main') { base = top; box.parentElement.style.setProperty('--main', top + 'px'); }
+        all[lane].forEach((p, i) => {
+          if (p.gap) return;
+          const file = lane === 'adjust' ? null : files(p.media), y = y0 + (lane === 'adjust' ? p.row * (HIGH.adjust + GAP) : 0), now = () => piece(lane, p, i, y, file);
+          if (at(lane, i) >= 0) out.push(...now());
+          else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, !!p.color, y, base, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
+        });
+      }
+      if (lane === 'main') {
+        out.push(cover(thumb, top), hush(edit.mute, top), ...marks(edit, all.main, top));
+        const y = top + HIGH.main - 14;
+        for (const t of keyTimes(edit)) {
+          const on = Math.abs(player.time - t) < 0.1, el = same(['key', t, y, scale], () => {
+            const key = make('button', 'diamond');
+            key.style.cssText = `left:${t * scale}px;top:${y}px`;
+            key.ariaLabel = 'Khung hình chính lúc ' + secs(t);
+            key.onclick = () => dragged || player.seek(t);
+            return key;
+          });
+          diamonds.push([el, t]);
+          out.push(el);
+        }
+      } else out.push(sign(lane, top));
       top += (HIGH[lane] + GAP) * (lane === 'adjust' ? Math.max(...all.adjust.map(p => p.row)) + 1 : 1);
     }
     rail.style.height = top + 'px';
-    box.parentElement.style.setProperty('--rail', top + 2 + 'px');
     kept = next; next = new Map();
     const stay = new Set(out);
     for (const el of [...rail.children]) if (!stay.has(el)) el.remove();
@@ -256,8 +304,10 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
     const k = at(s.lane, s.i);
     if (many) choose(k < 0 ? [...sels, s] : sels.toSpliced(k, 1)); else choose(k < 0 || sels.length > 1 ? s : null);
   }
+  let diamonds = []; // [[button, its second]]
+  const light = () => { for (const [el, t] of diamonds) { const on = String(Math.abs(player.time - t) < 0.1); if (el.ariaPressed !== on) el.ariaPressed = on; } };
   /** Keeps the moment being shown under the line. */
-  function follow() { if (!seen()) return; obey(); const x = player.time * scale; if (Math.abs(here() - x) > 1) { box.scrollLeft = x; known = here(); } }
+  function follow() { if (!seen()) return; obey(); light(); const x = player.time * scale; if (Math.abs(here() - x) > 1) { box.scrollLeft = x; known = here(); } }
   const here = () => Math.max(0, box.scrollLeft); // Safari goes below zero when it bounces
   let known = 0; // where the strip was last: anywhere else, a finger has moved it, though the event may still be on its way
   let away = true; // a strip that was hidden comes back at its beginning; no finger did that

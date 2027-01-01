@@ -2,6 +2,7 @@
 import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour } from './color.js';
 import { likeness, colours } from './like.js';
 import { grades, addLayer, lanes } from './timeline.js';
+import { haptic } from './lib/core.js';
 
 const $ = s => document.querySelector(s), make = (tag, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
 const ICONS = { // 24 by 24, stroked
@@ -198,7 +199,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     const on = target(), now = color(), list = Object.keys(stored()), info = CONTROLS.find(c => c[0] === control);
     $('#grade-title').textContent = !on ? 'Chỉnh màu · lớp mới' : on.lane === 'adjust' ? `Lớp chỉnh màu ${on.p.row + 1}` : 'Chỉnh màu đoạn đang chọn';
     $('#grade-drop').hidden = on?.lane !== 'adjust';
-    $('#bare').hidden = false; $('#bare').textContent = plain ? 'Đang xem gốc' : 'Xem gốc'; $('#bare').ariaPressed = String(plain);
+    $('#bare').hidden = false; label();
     $('#grade-all').hidden = !on || on.lane === 'adjust';
     name.textContent = info[1];
     const select = $('#lut');
@@ -307,9 +308,10 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     }
     frame.setPointerCapture(e.pointerId);
     const w = control === 'window' && color().window, [x, y] = at(e);
-    let moved = false;
+    let moved = false, centred = '';
+    const middle = v => Math.abs(v - 0.5) < 0.02 ? 0.5 : v;
     bare(true); // a finger that rests looks at the picture as it was filmed; one that moves takes the window along
-    if (w) frame.onpointermove = e => { const [a, b] = at(e); if (!moved && Math.hypot(a - x, b - y) < 0.02) return; if (!moved) { moved = true; bare(plain); } set(c => { c.window = { ...c.window, x: w.path ? w.x + a - x : inside(w.x + a - x), y: w.path ? w.y + b - y : inside(w.y + b - y) }; }); redraw(); };
+    if (w) frame.onpointermove = e => { const [a, b] = at(e); if (!moved && Math.hypot(a - x, b - y) < 0.02) return; if (!moved) { moved = true; bare(plain); } const nx = w.path ? w.x + a - x : middle(inside(w.x + a - x)), ny = w.path ? w.y + b - y : middle(inside(w.y + b - y)), on = `${nx === 0.5}${ny === 0.5}`; if (on !== centred && on.includes('true')) haptic('select'); centred = on; set(c => { c.window = { ...c.window, x: nx, y: ny }; }); redraw(); };
     frame.onpointerup = frame.onpointercancel = () => { frame.onpointermove = frame.onpointerup = frame.onpointercancel = null; if (moved) done(); else bare(plain); };
   }, true);
   /** Draws the edge of the window over the picture. */
@@ -328,13 +330,21 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
 
   $('#grade-new').onclick = () => { const t = time(), s = addLayer(edit(), t < length() - 0.5 ? t : 0, t < length() - 0.5 ? length() - t : length()); choose(s); done(); };
   $('#grade-drop').onclick = () => { const on = target(); if (on?.lane !== 'adjust') return; choose(null); edit().adjust.splice(on.i, 1); done(); };
-  const see = on => { plain = on; bare(on); show(); };
+  const label = () => { $('#bare').textContent = plain ? 'Đang xem gốc' : 'Xem gốc'; $('#bare').ariaPressed = String(plain); };
+  const see = on => { plain = on; bare(on); label(); show(); };
   $('#bare').onclick = () => see(!plain);
   $('#grade-reset').onclick = () => { if (!target()) return; set(c => { for (const k of Object.keys(c)) delete c[k]; }); done(); };
   $('#grade-all').onclick = () => { const now = color(); for (const p of [...edit().main, ...edit().over]) if (!p.gap) p.color = structuredClone(now); done(); };
 
-  const open = on => { box.hidden = !on; $('#tools').hidden = on; aiming = false; tell(''); $('#bare').hidden = !on; if (plain) see(false); if (seen) { seen = false; preview(); } show(); redraw(); };
+  /** Before and after: offered while the panel is open, and whenever the video has colours of its own. */
+  function compare() {
+    if (plain && box.hidden) { plain = false; label(); } // the colours were just put back
+    $('#bare').hidden = box.hidden && !(document.documentElement.classList.contains('native') && edit() && grades(edit()).some(g => changes(g.color)));
+  }
+  const open = on => { box.hidden = !on; $('#tools').hidden = on; aiming = false; tell(''); if (plain) see(false); compare(); if (seen) { seen = false; preview(); } show(); redraw(); };
+  /** Opens the panel at one of its controls. */
+  function focus(key) { control = key; open(true); rail.querySelector(`[data-control=${key}]`)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
   $('#grade-tool').onclick = () => open(box.hidden);
   $('#grade-done').onclick = () => open(false);
-  return { show, outline, shown: () => seen ? color() : null, close: () => { if (!box.hidden) open(false); } };
+  return { show, outline, compare, focus, shown: () => seen ? color() : null, close: () => { if (!box.hidden) open(false); } };
 }

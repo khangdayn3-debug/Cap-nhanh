@@ -426,3 +426,19 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
   for (let i = 1, was = -1; i <= 100; i++) { const [, g] = through(Array(3).fill(i / 100), dark); assert.ok(g >= was - 1e-3, 'more light never turns darker'); was = g; }
 }
 console.log('colour and layers ok');
+// keyframes of the zoom go with their clip
+{
+  const e = T.fresh(10);
+  assert.deepEqual(T.zooms(e), [], 'no keyframe, nothing to zoom');
+  assert.ok(T.setKey(e, 2, 1) && T.setKey(e, 6, 2));
+  const at = t => T.ramp(T.zooms(e), t);
+  assert.deepEqual([at(0), at(2), at(4), at(6), at(9)], [1, 1, 1.5, 2, 2], 'straight between two keys, held outside');
+  T.setKey(e, 6.05, 3);
+  assert.equal(e.main[0].keys.length, 2, 'a key close by is changed, not added');
+  T.cut(e, 4, null);
+  assert.ok(Math.abs(at(3) - 1.5) < 0.01 && Math.abs(at(5) - 2.5) < 0.01, 'a cut does not change the move');
+  T.remove(e, { lane: 'main', i: 0 });
+  assert.ok(Math.abs(at(0) - 2) < 0.01 && T.keyTimes(e).length === 1, 'the keys of a removed part go with it');
+  assert.ok(T.dropKey(e, 2) && T.dropKey(e, 2) === false);
+}
+console.log('keyframes ok');

@@ -22,7 +22,7 @@ import { makeGrade, gradePlan } from './grade.js';
 import * as presets from './presets.js';
 import { makePlayer } from './player.js';
 import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn } from './film.js';
-import { native, named, Held, call, on as notice } from './lib/core.js';
+import { native, named, Held, call, on as notice, haptic } from './lib/core.js';
 import { KINDS, drawPicture } from './transitions.js';
 import { makeStrip, peaksOf, PEAKS } from './strip.js';
 import { renderEdit, pictureOf, verify } from './render.js';
@@ -34,35 +34,44 @@ const video = $('#video'), overlay = $('#overlay');
 const read = key => { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* storage full or private mode: this session still works */ } };
 const clock = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+/** What comes in place of something else slides up into it. */
+const glide = el => calm.matches || el.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.32,.72,0,1)' });
 
 /** A look from before the lead words had a face of their own moves to the new pair of fonts; a font of the user stays. */
 const renew = look => look && !look.leadFace && ['serif', 'script'].includes(look.face) ? { ...look, face: defaults().face } : look;
 const style = { ...defaults(), ...renew(read('look')) };
 if (!STYLES[style.style]) Object.assign(style, defaults());
 const story = () => !!STYLES[style.style].story;
-let file = null, info = null, words = [], cues = [], moves = [];
+let file = null, info = null, words = [], cues = [], moves = [], keyed = []; // keyed: the zoom the keyframes ask for, see T.zooms()
+/** How large the picture is at t: the moves of the camera and the keyframes of the user together. */
+const viewAt = t => zoomAt(moves, t) * T.ramp(keyed, t);
 let matte = null, heads = null; // the model that cuts out the speaker, and where their head is over time in this video
 let job = null; // AbortController of the running recognition or export
 let project = null; // the one being edited, saved after every change
 let edit = null; // the timeline, see timeline.js
 const files = new Map(), thumbs = new Map(); // of the pictures and sounds added on the timeline, by name; small pictures, the video itself under undefined
 const fileOf = media => media ? bellOf(media)?.file || files.get(media) : file;
-let past = [], present = null, touched = 0; // states to go back to, as JSON; the state now; when it last changed
+let past = [], future = [], present = null, touched = 0, travelling = false; // states to go back and forth to, as JSON; the state now; when it last changed
+const snapshot = () => JSON.stringify({ words, look: style, edit });
 /** Notes the words and the look for the undo button. Changes in quick succession, like dragging a slider, are one step. */
 function note() {
-  if (!words.length || story() && !words[0].b) return; // nothing recognized or no screens chosen yet
-  const now = JSON.stringify({ words, look: style, edit });
+  if (travelling || !edit || story() && words.length && !words[0].b) return; // screens not chosen yet
+  const now = snapshot();
   if (now === present) return;
   if (present && Date.now() - touched > 500) past = [...past, present].slice(-50);
-  present = now; touched = Date.now();
+  present = now; touched = Date.now(); future = [];
 }
-function forget() { past = []; present = null; }
-$('#undo').onclick = () => {
+function forget() { past = []; future = []; present = null; }
+/** One step back, or forth again. */
+function travel(back) {
   if (job) return;
   leave(); // what is still being typed is a change too
-  if (!past.length) return;
-  present = past.pop(); touched = 0;
-  const { words: old, look, edit: cuts } = JSON.parse(present);
+  const from = back ? past : future;
+  if (!from.length) return;
+  (back ? future : past).push(present);
+  const { words: old, look, edit: cuts } = JSON.parse(from.pop());
+  travelling = true; touched = 0;
   if (look.shape !== style.shape) heads = null;
   if (strip.pieces.length && JSON.stringify(cuts) !== JSON.stringify(edit)) strip.choose(null); // the numbers may stand for other pieces now
   words = old; edit = cuts; Object.assign(style, look);
@@ -72,16 +81,32 @@ $('#undo').onclick = () => {
   replay();
   rebuild();
   dialLoud();
-};
+  travelling = false; present = snapshot();
+  keep();
+  haptic();
+}
+$('#undo').onclick = () => travel(true);
+$('#redo').onclick = () => travel(false);
 function keep() {
   if (!project) return;
   note();
   if (native) layBehind();
   Object.assign(project, { words, edit, look: { ...style }, at: Date.now() });
-  projects.save(project).catch(() => job || status('Không lưu được dự án trên máy này. Hãy xuất video trước khi thoát.', { error: true }));
+  projects.save(project).then(markSaved, () => job || status('Không lưu được dự án trên máy này. Hãy xuất video trước khi thoát.', { error: true }));
 }
+let savedTimer = 0;
+function markSaved() {
+  $('#autosave').textContent = '✓ Đã lưu';
+  $('#autosave').classList.add('on');
+  clearTimeout(savedTimer);
+  savedTimer = setTimeout(() => $('#autosave').classList.remove('on'), 1200);
+}
+/** The project on screen, so that it comes back by itself when the phone ended the app. */
+const remember = () => write('open', project && { id: project.id, at: player.time });
+// Going to another app is when iOS ends this one: everything is put away now.
+document.addEventListener('visibilitychange', () => { if (document.hidden && project) { leave(); keep(); remember(); } });
 /** The current picture with its caption, for the list of projects. */
-async function snap() {
+async function snap(chosen) {
   const mine = project;
   if (native) keep(); // the picture takes a moment, the project may be closed by then
   const now = native && project ? await player.grab() : null;
@@ -91,14 +116,26 @@ async function snap() {
   ctx.imageSmoothingQuality = 'high';
   if (now) ctx.drawImage(now, 0, 0, c.width, c.height); else onScreen(ctx, c.width, c.height);
   ctx.drawImage(overlay, 0, 0, c.width, c.height);
-  project.thumb = c.toDataURL('image/jpeg', 0.8);
+  if (!project.cover || chosen) project.thumb = c.toDataURL('image/jpeg', 0.8); // a cover the user chose stays
   c.width = 0;
   keep();
+  strip.draw();
+  return true;
+}
+/** The moment on show becomes the picture of the project. */
+async function setCover() {
+  player.pause();
+  if (!await snap(true)) return advise('Chưa lấy được khung hình, thử lại nhé.');
+  project.cover = true;
+  keep();
+  haptic('success');
+  advise('Đã lấy khung hình này làm ảnh bìa.');
 }
 
 /* ---------- status line ---------- */
-function status(text, { progress, action, onAction, error, other } = {}) { // other: [label, do] for a second button
+function status(text, { progress, action, onAction, error, ok, other } = {}) { // other: [label, do] for a second button
   $('#status').hidden = !text;
+  $('#status').className = text && error ? 'error' : ok ? 'ok' : '';
   $('#status-text').textContent = text;
   $('#status-text').className = error ? 'error' : '';
   $('#bar').hidden = progress === undefined;
@@ -113,30 +150,44 @@ function status(text, { progress, action, onAction, error, other } = {}) { // ot
 $('#hide-status').onclick = () => status('');
 
 /* ---------- preview ---------- */
-const TALL = { width: 1080, height: 1920 }, crop = () => style.shape === '9:16' ? TALL : undefined;
+const SHAPES = { '9:16': [1080, 1920], '4:5': [1080, 1350], '1:1': [1080, 1080], '16:9': [1920, 1080] };
+const crop = () => SHAPES[style.shape] && { width: SHAPES[style.shape][0], height: SHAPES[style.shape][1] };
 /** The size of the finished video on the iPhone when its short side is `short`. The preview stays at 1080, for speed. */
 function sized(short) {
   const { width, height } = crop() || info, k = short / Math.min(width, height), even = v => Math.round(v * k / 2) * 2;
   return { width: even(width), height: even(height) };
 }
-/** Asks for 1080p or 4K. Resolves to the size, or undefined when it was dismissed. */
-async function askSize() {
-  const have = crop() ? Math.min(info.width, info.height * 9 / 16) : Math.min(info.width, info.height), sharp = have > 1100; // what the video itself brings
+/** What the video itself brings to the shorter side of the frame. */
+const brought = () => { const c = crop(); return c ? Math.min(info.width / c.width, info.height / c.height) * Math.min(c.width, c.height) : Math.min(info.width, info.height); };
+/** The shorter side of the finished video: what was chosen for this project, else what the video brings. */
+const shorter = () => project.res || (brought() > 1100 ? 2160 : 1080);
+function dialSize() {
+  if (!info || !project) return;
+  put($('#res'), 'textContent', native && shorter() > 1080 ? '4K' : '1080P');
+  $('#res').disabled = !native; // the browser writes 1080p
+}
+/** Asks for 1080p or 4K. */
+$('#res').onclick = async () => {
+  const sharp = brought() > 1100;
   const tell = (short, text) => { const { width, height } = sized(short); $(`#size [value="${short}"] small`).textContent = `${width}×${height}. ${text}`; };
   tell(2160, sharp ? 'Nét nhất. File lớn và xuất lâu hơn.' : 'Video gốc không tới 4K: chữ nét hơn, hình không nét thêm.');
   tell(1080, sharp ? 'Nhẹ và nhanh hơn, giảm nét so với video gốc.' : 'Hợp với video này. Nhẹ và nhanh hơn.');
   const short = await ask('#size');
-  return short ? sized(+short) : undefined;
-}
+  if (!short || !project) return;
+  project.res = +short;
+  dialSize(); keep(); haptic('select');
+};
 function fit() {
   if (!info) return;
   const { width, height } = crop() || info;
   const box = $('#stage').getBoundingClientRect(), k = Math.min(box.width / width, box.height / height);
   const w = Math.round(width * k), h = Math.round(height * k), dpr = Math.min(2, devicePixelRatio || 1); // a third pixel is not seen in moving letters but more than doubles the work
   $('#frame').style.cssText = `width:${w}px;height:${h}px`;
+  zoomed = 0; // the line above took the zoom off
   pose();
   overlay.width = w * dpr; overlay.height = h * dpr; rested = null;
   draw();
+  dialSize();
 }
 new ResizeObserver(fit).observe($('#stage'));
 /** The video as it stands in the preview: cropped to the frame and zoomed. */
@@ -144,7 +195,7 @@ function onScreen(ctx, w, h) {
   const from = player.picture, { width, height } = crop() || info; // the canvas may have another shape: the picture is stretched to it
   if (!from) return;
   const wide = from.videoWidth || from.naturalWidth, high = from.videoHeight || from.naturalHeight;
-  const fill = Math.max(width / wide, height / high) * zoomAt(moves, player.time), W = wide * fill * w / width, H = high * fill * h / height;
+  const fill = Math.max(width / wide, height / high) * viewAt(player.time), W = wide * fill * w / width, H = high * fill * h / height;
   ctx.drawImage(from, (w - W) / 2, (h - H) / 2, W, H);
 }
 let behind = [], baked = new Set(), baking = null, laid = '[]'; // captions the iPhone app draws itself, as they stand behind the speaker; those it has; the painting of them
@@ -172,9 +223,9 @@ function person() {
 }
 const picked = new Set(); // words tapped on the video, waiting for a color
 function draw() {
-  if (!overlay.width) return; // the editor is not on screen
+  if (!overlay.width || !edit) return; // no video open yet
   const t = player.time, ctx = overlay.getContext('2d');
-  const zoom = zoomAt(moves, t), cue = cues.find(c => t >= c.start && t < c.end), chosen = chosenCues();
+  const zoom = viewAt(t), cue = cues.find(c => t >= c.start && t < c.end), chosen = chosenCues();
   if (zoom !== zoomed) $('#frame').style.setProperty('--zoom', zoomed = zoom);
   const rest = !player.paused && !picked.size && !carry && !chosen.length && resting(t, cue, style) ? cue ?? 'none' : null;
   if (!rest || rest !== rested) {
@@ -197,7 +248,10 @@ function draw() {
   for (const h of hits) if (picked.has(h.word)) ctx.strokeRect(h.x, h.y, h.w, h.h);
   if (player.paused) grade?.outline(ctx);
   put($('#undo'), 'disabled', !past.length || !!job);
-  put($('#unpick'), 'disabled', !picking());
+  put($('#redo'), 'disabled', !future.length || !!job);
+  const key = T.keyAt(edit, t), pinned = String(!!key);
+  if ($('#key-add').ariaPressed !== pinned) { $('#key-add').ariaPressed = pinned; $('#key-add').ariaLabel = key ? 'Bỏ khung hình chính' : 'Thêm khung hình chính'; }
+  dialZoom();
   put($('#paint'), 'hidden', !picked.size);
   if (picked.size) {
   $('#stress').hidden = !story() || cues.filter(c => c.words.some(w => picked.has(w))).length > 1;
@@ -210,7 +264,7 @@ function draw() {
   put($('#word-sfx'), 'textContent', '♪ Tiếng: ' + nameOf(told()));
   $('#picked').textContent = cues.flatMap(c => c.words).filter(w => picked.has(w)).map(w => w.text).join(' ');
   }
-  if (!cutting()) $('#seek').value = player.length ? t / player.length : 0;
+  put($('#seek'), 'value', String(player.length ? +(t / player.length).toFixed(3) : 0));
   put($('#time'), 'textContent', clock(t) + (cutting() ? ',' + Math.floor(t * 10 % 10) : ''));
   strip.follow();
   const now = cues.findIndex(c => t >= c.start && t < c.end);
@@ -218,8 +272,8 @@ function draw() {
 }
 const player = (native ? makeFilm : makePlayer)(video, fileOf, {
   draw() { draw(); if (!player.paused && player.time >= until) { until = Infinity; player.pause(); } },
-  play() { leave(); picked.clear(); $('#play').textContent = '❚❚'; $('#play').ariaLabel = 'Dừng'; },
-  pause() { $('#play').textContent = '▶'; $('#play').ariaLabel = 'Phát'; draw(); const mine = project; setTimeout(() => project === mine && player.paused && snap(), 500); }, // the finger that stopped it may be about to scroll
+  play() { leave(); picked.clear(); $('#play').ariaLabel = 'Dừng'; },
+  pause() { $('#play').ariaLabel = 'Phát'; draw(); if (project) remember(); const mine = project; setTimeout(() => project === mine && player.paused && snap(), 500); }, // the finger that stopped it may be about to scroll
   ready() { if (!project?.thumb) snap(); },
   error(media, e) {
     if (!project || $('#editor').hidden) return;
@@ -233,24 +287,28 @@ function replay() {
   settle();
   player.load({ shots: T.shots(edit), sounds: T.sounds(edit), length: T.lanes(edit).length }, T.untouched(edit, info.duration));
   $('#total').textContent = clock(player.length);
+  rekey();
   recolor();
 }
+/** The keyframes as they stand now, to the preview. */
+function rekey() { keyed = T.zooms(edit); if (native) player.zooms(keyed); }
 /** Sends the colours to the iPhone app; the film stays as it is. */
-function recolor(quick) { if (native) player.grade(gradePlan(edit, grade?.shown(), quick)); }
+function recolor(quick) { if (native) player.grade(gradePlan(edit, grade?.shown(), quick)); grade?.compare(); }
 $('#play').onclick = () => { until = Infinity; player.paused ? player.play() : player.pause(); };
 $('#seek').oninput = e => player.seek(e.target.value * player.length);
 
 /* ---------- timeline ---------- */
 let grade = null; // the panel of colours
 const strip = makeStrip($('#strip'), player, {
-  state: () => ({ edit, cues, length: player.length, files: media => ({ ...(media ? bellOf(media) || project.media[media] : { duration: info.duration, peaks: project.peaks }), thumbs: thumbs.get(media) }) }),
+  state: () => ({ edit, cues, length: player.length, cover: project?.thumb, files: media => ({ ...(media ? bellOf(media) || project.media[media] : { duration: info.duration, peaks: project.peaks }), thumbs: thumbs.get(media) }) }),
   change, addFx: () => shelve('fx'), cross: openCross, crossed: () => $('#cross').hidden ? null : joint,
   climb(sel, t) {
     const speaks = sel.lane === 'main' && !edit.main[sel.i].media && !edit.voice, next = change(edit => T.climb(edit, sel, t));
     strip.choose(next ?? sel);
     if (!next) advise('Không đưa lên được: hàng chính cần còn ít nhất một đoạn, và đoạn đưa lên phải nằm trong lúc video đang chạy.');
     else if (speaks) advise('Giọng nói đã tách thành dải riêng và nút hút đã tắt, để lời vẫn khớp hình.');
-  }, chosen: () => { settle(); picked.clear(); dialLoud(); tools(); draw(); },
+  }, chosen: () => { settle(); picked.clear(); dialLoud(); tools(); draw(); if (strip.pieces.length || strip.cues.length) haptic('select'); },
+  setCover,
   cue(i, again) {
     if (again) return type(i);
     const { cues: list } = strip, t = player.time;
@@ -310,7 +368,7 @@ function shear(left) {
   const at = player.time, sel = strip.sel;
   strip.choose(null);
   const done = change(edit => { const next = T.cut(edit, at, sel); return next && T.remove(edit, left ? { lane: next.lane, i: next.i - 1 } : next); });
-  if (!done) advise('Đặt vạch trắng vào giữa một đoạn rồi bấm lại.');
+  if (!done) advise('Đặt vạch trắng vào giữa một đoạn rồi bấm lại.'); else haptic('heavy');
 }
 $('#trim-left').onclick = () => shear(true);
 $('#trim-right').onclick = () => shear(false);
@@ -320,11 +378,15 @@ $('#copy').onclick = () => {
   const next = change(edit => T.duplicate(edit, sel));
   if (next) strip.choose(next); else advise('Đoạn có giọng nói gốc không nhân bản được, để lời không bị đọc hai lần.');
 };
+let group = 'none', shownMode = 'none'; // the set of tools open while nothing is chosen
 /** Shows what can be done with the things chosen. */
 function tools() {
-  const { pieces, cues: list, many } = strip, mode = pieces.length ? list.length ? 'mixed' : 'piece' : list.length ? 'cue' : 'none', name = (id, text) => put($(id + ' span'), 'textContent', text);
+  const { pieces, cues: list, many } = strip, mode = pieces.length ? list.length ? 'mixed' : 'piece' : list.length ? 'cue' : group, name = (id, text) => put($(id + ' span'), 'textContent', text);
   document.querySelectorAll('#tools button').forEach(b => { put(b, 'hidden', !b.dataset.on.split(' ').includes(mode) || b.id === 'fade' && !(edit?.music.length && pieces.every(s => s.lane === 'music'))); });
   const chosen = chosenCues();
+  $('#unpick').hidden = mode === 'none';
+  if (mode !== shownMode) { shownMode = mode; $('#tools').scrollLeft = 0; glide($('#tools')); }
+  document.querySelectorAll('[data-shape]').forEach(b => { b.ariaPressed = String(b.dataset.shape === style.shape); });
   if (chosen.length !== 1) $('#reword').hidden = true;
   $('#magnet').ariaPressed = String(!edit?.free);
   if (!chosen.some(c => c.words[0].dx || c.words[0].dy || c.words[0].zoom)) $('#home-cues').hidden = true;
@@ -337,20 +399,23 @@ function tools() {
   name('#stack', LAYOUTS[nextLayout()].name);
   name('#hide-cues', chosen.length && chosen.every(isOff) ? 'Hiện chữ' : 'Ẩn chữ');
 }
+document.querySelectorAll('[data-group]').forEach(b => { b.onclick = () => { group = b.dataset.group; tools(); haptic('select'); }; });
+document.querySelectorAll('[data-shape]').forEach(b => { b.onclick = () => { style.shape = b.dataset.shape; heads = null; restyle(); fit(); seek(); tools(); haptic('select'); }; });
+document.querySelectorAll('[data-fx]').forEach(b => { b.onclick = () => { player.pause(); grade.focus(b.dataset.fx); }; });
 $('#many').onclick = () => {
   strip.many = !strip.many;
   if (strip.many) tools(); else strip.choose(null);
   if (strip.many) advise('Chạm vào từng mục để chọn thêm, chạm chỗ trống để bỏ chọn.');
 };
-$('#all-cues').onclick = () => { strip.many = true; strip.choose([...strip.pieces, ...cues.map((c, i) => ({ lane: 'cues', i }))]); };
+$('#all-cues').onclick = () => { if (!cues.length) return advise('Chưa có caption nào.'); strip.many = true; strip.choose([...strip.pieces, ...cues.map((c, i) => ({ lane: 'cues', i }))]); };
 $('#hide-cues').onclick = () => { const list = chosenCues(); mute(list, !list.every(isOff)); };
 $('#stack').onclick = () => { const { single, upright } = LAYOUTS[nextLayout()]; for (const w of chosenCues().flatMap(c => c.words)) Object.assign(w, { single, upright, nl: undefined }); save(); };
 $('#home-cues').onclick = () => { for (const w of chosenCues().flatMap(c => c.words)) w.dx = w.dy = w.zoom = undefined; save(); };
 $('#ink-cues').onclick = () => { player.pause(); aimInk('picked'); for (const w of chosenCues().flatMap(c => c.words)) picked.add(w); draw(); };
 $('#ring-cues').onclick = () => attach([...new Set(chosenCues().flatMap(c => c.words))]);
 $('#reword').onclick = () => type(strip.cues[0]);
-let tip = ''; // advice on the status line, gone with the next tap on the strip
-const advise = text => status(tip = text);
+let tip = '', passing = 0; // advice on the status line, gone with the next tap on the strip, or by itself
+const advise = text => { status(tip = text); clearTimeout(passing); passing = setTimeout(settle, 5000); };
 function settle() { if (tip && $('#status-text').textContent === tip) status(tip = ''); }
 /** Changes the timeline and brings captions, preview and strip up to date. */
 function change(fn) {
@@ -372,12 +437,12 @@ $('#magnet').onclick = () => {
 const picking = () => strip.many || !!(picked.size || strip.pieces.length || strip.cues.length);
 /** A tap where nothing is lets go of everything chosen. Not on document: Safari sends no such taps there. */
 function release() { if (picking()) { strip.many = false; strip.choose(null); } }
-$('#editor').onclick = e => { if (!e.target.closest('button, a, input, select, label, summary, dialog, .end, #overlay, #status, #paint, #volume, #fades, #cross, #grade, #edit')) release(); };
-$('#unpick').onclick = release;
+$('#editor').onclick = e => { if (!e.target.closest('button, a, input, select, label, summary, dialog, .end, #overlay, #status, #paint, #volume, #fades, #cross, #grade, #zoom, #edit, #head, #controls, #dockbar, .tab')) release(); };
+$('#unpick').onclick = () => { if (picking()) release(); else { group = 'none'; tools(); } haptic(); }; // one level up
 const cutting = () => !$('#tab-cut').hidden;
 $('#cut').onclick = () => {
   const at = player.time, next = change(edit => T.cut(edit, at, strip.sel));
-  if (next) strip.choose(next); else advise('Đặt vạch trắng vào giữa một đoạn rồi bấm Cắt.');
+  if (next) { haptic('heavy'); strip.choose(next); } else advise('Đặt vạch trắng vào giữa một đoạn rồi bấm Cắt.');
 };
 $('#drop').onclick = () => {
   leave();
@@ -389,6 +454,7 @@ $('#drop').onclick = () => {
     else if (gone.size) { words = words.filter(w => !gone.has(w)); words[0][starts()] = true; }
     return T.clear(edit, pieces);
   });
+  haptic(done ? 'heavy' : 'error');
   if (!done) advise('Cần giữ lại ít nhất một đoạn hình.'); else if (all && gone.size) advise('Đã ẩn hết caption. Muốn hiện lại thì chọn caption rồi bấm Hiện chữ.');
 };
 $('#detach').onclick = () => {
@@ -423,6 +489,44 @@ $('#loud').onclick = $('#volume-done').onclick = () => {
   dialLoud();
 };
 
+/* Keyframes of the zoom: at the moment under the line. */
+/** Draws anew after a keyframe changed; the film stays as it is. */
+function pinned() { rekey(); stand(); keep(); $('#export').disabled = !ready() || !!job; strip.draw(); draw(); }
+function openZoom(on) {
+  if (on) { grade.close(); closeCross(); $('#volume').hidden = $('#fades').hidden = true; }
+  $('#zoom').hidden = !on; $('#tools').hidden = on;
+  dialZoom();
+}
+function dialZoom() {
+  if ($('#zoom').hidden) return;
+  const input = $('#zoom-size'), clip = T.clipAt(edit, player.time), value = clip ? Math.round(T.zoomOf(edit.main[clip.i], clip.t) * 100) : 100;
+  put(input, 'disabled', !clip);
+  put($('#zoom-drop'), 'disabled', !T.keyAt(edit, player.time));
+  put(input, 'value', String(value));
+  put(input.nextElementSibling, 'textContent', value + '%');
+}
+$('#key-add').onclick = () => {
+  leave(); player.pause();
+  if (T.keyAt(edit, player.time)) { T.dropKey(edit, player.time); pinned(); return haptic(); }
+  const clip = T.clipAt(edit, player.time);
+  if (!clip) return advise('Đặt vạch trắng vào một đoạn hình rồi bấm lại.');
+  T.setKey(edit, player.time, T.zoomOf(edit.main[clip.i], clip.t));
+  haptic('heavy');
+  openZoom(true);
+  pinned();
+};
+$('#zoom-size').oninput = e => { player.pause(); T.setKey(edit, player.time, e.target.value / 100); rekey(); draw(); };
+$('#zoom-size').onchange = pinned;
+$('#zoom-drop').onclick = () => { if (T.dropKey(edit, player.time)) { pinned(); haptic(); } };
+$('#zoom-done').onclick = () => openZoom(false);
+
+/* Moving about: from one cut or keyframe to the next, and the preview over the whole screen. */
+const stops = () => [...T.edges(edit), ...T.keyTimes(edit), player.length].sort((a, b) => a - b);
+$('#prev').onclick = () => { leave(); until = Infinity; player.seek(stops().findLast(t => t < player.time - 0.05) ?? 0); haptic('select'); };
+$('#next').onclick = () => { leave(); until = Infinity; player.seek(stops().find(t => t > player.time + 0.05) ?? player.length); haptic('select'); };
+$('#full').onclick = () => { const on = $('#editor').classList.toggle('full'); $('#full').ariaPressed = String(on); };
+$('#help').onclick = () => { player.pause(); ask('#guide'); };
+
 /* Transitions: where two clips of the main track meet. */
 let joint = null, until = Infinity; // the piece whose beginning is being changed; where a preview of it stops
 let sides = [], playing = 0; // the pictures on either side of it; the next picture of the samples
@@ -449,7 +553,7 @@ function sample(now) {
 function openCross(i) {
   grade.close();
   joint = i;
-  $('#volume').hidden = $('#fades').hidden = $('#tools').hidden = true; $('#cross').hidden = false;
+  $('#volume').hidden = $('#fades').hidden = $('#zoom').hidden = $('#tools').hidden = true; $('#cross').hidden = false;
   strip.choose(null);
   player.seek(T.lanes(edit).main[i].at);
   sides = [[edit.main[i - 1], true], [edit.main[i], false]].map(([p, last]) => {
@@ -463,7 +567,7 @@ function openCross(i) {
   dialCross();
   $('#cross-kinds [aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'center' });
 }
-function closeCross() { $('#cross').hidden = true; $('#tools').hidden = false; strip.draw(); }
+function closeCross() { if ($('#cross').hidden) return; $('#cross').hidden = true; $('#tools').hidden = false; strip.draw(); }
 function dialCross() {
   if ($('#cross').hidden) return;
   if (!T.cuts(edit).includes(joint)) return closeCross(); // the clips were changed meanwhile
@@ -477,6 +581,7 @@ function dialCross() {
 /** Sets a transition and plays it once. */
 function setCross(list, kind) {
   player.pause();
+  haptic();
   change(edit => T.cross(edit, list, kind, +$('#cross-secs').value, !$('#cross-sound').checked));
   if (!kind) return;
   const { at } = T.lanes(edit).main[joint], half = $('#cross-secs').value / 2;
@@ -561,9 +666,9 @@ const ask = id => new Promise(answer => {
   const sheet = $(id);
   sheet.returnValue = '';
   sheet.onclose = () => answer(sheet.returnValue);
-  sheet.showModal();
+  if (!sheet.open) sheet.showModal(); // two quick taps ask once
 });
-document.querySelectorAll('#where button, #keep button, #size button').forEach(b => { b.onclick = () => b.closest('dialog').close(b.value); });
+document.querySelectorAll('#where button, #keep button, #size button, #guide button').forEach(b => { b.onclick = () => b.closest('dialog').close(b.value); });
 let instead = null; // the piece the next picture takes the place of
 const pickPicture = sel => { instead = sel; player.pause(); if (native) fetchFile('any').then(f => f && addPicture(f), e => status('Không lấy được file: ' + e.message, { error: true })); else $('#picture-file').click(); };
 $('#add-picture').onclick = $('#plus').onclick = () => pickPicture(null);
@@ -994,7 +1099,7 @@ function rebuild() {
   supply();
 }
 /** Something to export: captions, or a timeline that was worked on. */
-const ready = () => cues.length || !T.untouched(edit, info.duration) && (!words.length || !story() || words[0].b);
+const ready = () => cues.length || (!T.untouched(edit, info.duration) || T.zooms(edit).length > 0) && (!words.length || !story() || words[0].b);
 
 const field = row => row.children[1];
 /** Puts an edited line on the video. Leaving a field does it too, but a phone can hide the keyboard without leaving. */
@@ -1153,7 +1258,7 @@ function aim() {
 /** Tells every caption how high the head is while it shows; without that it stays in front. */
 function stand() {
   const tops = style.behind && heads && (T.untouched(edit, info.duration) ? heads : T.headsOn(heads, edit, STEP));
-  for (const c of cues) c.head = tops ? headBetween(tops, c.start, c.end, t => zoomAt(moves, t)) : undefined;
+  for (const c of cues) c.head = tops ? headBetween(tops, c.start, c.end, viewAt) : undefined;
 }
 /** Looks for the speaker once per video and shape, when captions should stand behind them. */
 async function seek() {
@@ -1220,7 +1325,8 @@ async function open(f, saved, replace) {
   } catch (e) { if (mine === opening) $('#home-error').textContent = 'Không mở được video: ' + e.message; return; }
   if (mine !== opening) return;
   job?.abort(); job = null;
-  file = f; info = next; heads = null; cues = []; moves = []; forget();
+  file = f; info = next; heads = null; cues = []; moves = []; keyed = []; forget();
+  group = 'none';
   project = { id: projects.idOf(f), name: f.name, media: {}, ...saved, size: f.size, duration: info.duration };
   player.reset(); files.clear(); thumbs.clear();
   edit = extra?.edit || T.fresh(info.duration);
@@ -1229,6 +1335,7 @@ async function open(f, saved, replace) {
   if (!words.some(w => w.planned)) words.forEach(w => { w.b = false; }); // planned by older rules: keep the words, plan again
   if (STYLES[project.look?.style]) Object.assign(style, defaults(), renew(project.look)); else Object.assign(style, { style: 'story', glow: 0 }); // older projects keep a look that can no longer be chosen
   $('#home').hidden = true; $('#editor').hidden = false; room();
+  write('open', { id: project.id, at: 0 });
   status(extra?.lost ? 'Thiếu file ghép thêm, các đoạn đó đã được bỏ khỏi timeline.' : '', { error: true });
   replay();
   strip.many = false; strip.choose(null);
@@ -1237,6 +1344,15 @@ async function open(f, saved, replace) {
   if (!words.length || !project.heard) listen(words.length > 0);
   rebuild();
   projects.saveVideo(project.id, f, replace).catch(() => job || !$('#status').hidden || status('Máy không đủ chỗ để lưu video này. Lời vẫn được lưu, khi mở lại dự án cần chọn lại video.', { error: true }));
+}
+/** Every panel and the full screen closed, so that the next project starts with its timeline. */
+function closePanels() {
+  grade.close();
+  $('#editor').classList.remove('full'); $('#full').ariaPressed = 'false';
+  $('#zoom').hidden = $('#volume').hidden = $('#fades').hidden = $('#cross').hidden = true;
+  $('#tools').hidden = false;
+  for (const tab of ['cut', 'style', 'text']) $('#tab-' + tab).hidden = tab !== 'cut';
+  group = 'none';
 }
 /** The timeline of a saved project with its files. Pieces whose file is gone are left out. */
 async function gather(saved, duration) {
@@ -1307,7 +1423,7 @@ async function listen(again, online) {
     project.heard = found.map(({ text, start, end }) => ({ text, start, end }));
     project.voice = voiceOf(samples, RATE);
     project.peaks = peaksOf(samples, RATE);
-    if (again) forget(); // the old times are off
+    forget(); // the words are new or their old times are off: nothing to go back to
     if (again) for (let k = 0; k < words.length; k += 300) align(k, k + 300); // in parts: the work grows with the square of the length
     else words = breakLines(found, style.perCue);
     asked.delete(project); // new words to read
@@ -1341,8 +1457,11 @@ $('#back').onclick = () => {
   $('#again').disabled = false;
   player.pause();
   picked.clear(); draw(); snap();
+  closePanels();
   project = null;
+  write('open', null);
   $('#editor').hidden = true; $('#home').hidden = false;
+  glide($('#home'));
   listProjects();
 };
 $('#again').onclick = () => { if (!words.length || confirm('Nhận dạng lại sẽ thay toàn bộ lời đã sửa. Tiếp tục?')) listen(); };
@@ -1376,7 +1495,17 @@ async function listProjects() {
     return row;
   }));
 }
-projects.adoptOld().catch(() => {}).then(listProjects);
+projects.adoptOld().catch(() => {}).then(listProjects).then(comeBack);
+/** The app was ended while a project was open: it opens again where it was. Only once, should opening it be what ends the app. */
+async function comeBack() {
+  const last = read('open');
+  write('open', null);
+  if (!last || project) return;
+  const found = (await projects.list().catch(() => [])).find(x => x.project.id === last.id && x.video), blob = found && await projects.videoOf(found.project).catch(() => null);
+  if (!blob) return;
+  await open(named(blob, found.project.name, blob.type), found.project);
+  if (project?.id === last.id && last.at) setTimeout(() => project?.id === last.id && player.seek(last.at), 600);
+}
 
 $('#lang').value = read('lang') || 'vi';
 $('#lang').onchange = e => write('lang', e.target.value);
@@ -1402,29 +1531,33 @@ async function awake(on) {
   } catch { /* not supported or refused: the export still runs */ }
 }
 $('#export').onclick = async () => {
+  if (job) return;
   leave();
   player.pause();
-  const size = native && await askSize();
-  if (native && !size) return;
+  haptic('heavy');
+  const size = native && sized(shorter());
   const mine = job = new AbortController(), live = () => job === mine;
   const say = p => live() && status(`Đang xuất ${Math.round(p * 100)}%, giữ app mở`, { progress: p, action: 'Hủy', onAction: () => mine.abort() });
   const why = []; // what went wrong, for a picture of the screen sent to whoever repairs this
   let freed = false; // the preview gave up its videos
   const snap = structuredClone(cues), look = { ...style }, shots = moves, cuts = structuredClone(edit); // edits made while exporting must not change half the video
   $('#export').disabled = $('#again').disabled = true;
+  const busy = on => { $('#editor').classList.toggle('exporting', on); for (const id of ['#head', '#controls', '#dock']) $(id).inert = on; };
+  busy(true);
   say(0);
   try {
     await awake(true);
-    const both = { signal: mine.signal, onProgress: say, camera: shots.length ? t => zoomAt(shots, t) : undefined,
+    const pins = T.zooms(cuts), both = { signal: mine.signal, onProgress: say, camera: shots.length || pins.length ? t => zoomAt(shots, t) * T.ramp(pins, t) : undefined,
       drawOverlay: (ctx, t, w, h, frame) => drawCaption(ctx, w, h, t, snap, look, matte && (() => cutout(matte, (c, a, b) => c.drawImage(frame, 0, 0, a, b)))) };
     if (native) {
       const lanes = { shots: T.shots(cuts), sounds: T.sounds(cuts), length: T.lanes(cuts).length };
-      const out = await shoot({ edit: lanes, fileOf, size, moves: shots, grade: gradePlan(cuts), cues: snap.filter(c => !isOff(c)), look, name: file.name.replace(/\.[^.]+$/, '') + ' - caption', signal: mine.signal, onProgress: say });
+      const out = await shoot({ edit: lanes, fileOf, size, moves: shots, keys: T.zooms(cuts), grade: gradePlan(cuts), cues: snap.filter(c => !isOff(c)), look, name: file.name.replace(/\.[^.]+$/, '') + ' - caption', signal: mine.signal, onProgress: say });
       if (!live()) return;
       if (!out) return status('Đã hủy xuất.');
       const done = `Xong, ${(out.size / 1e6).toFixed(1)} MB${out.note ? ` (${out.note})` : ''}`, other = ['Chia sẻ', () => passOn(out)];
-      const store = () => saveToPhotos(out).then(() => status('Đã lưu vào Ảnh.', { other }), e => status(e.message, { error: true, action: 'Lưu vào Ảnh', onAction: store, other }));
-      return status(done, { action: 'Lưu vào Ảnh', onAction: store, other });
+      const store = () => saveToPhotos(out).then(() => { haptic('success'); status('Đã lưu vào Ảnh.', { ok: true, other }); }, e => { haptic('error'); status(e.message, { error: true, action: 'Lưu vào Ảnh', onAction: store, other }); });
+      haptic('success');
+      return status(done, { ok: true, action: 'Lưu vào Ảnh', onAction: store, other });
     }
     const plain = T.untouched(cuts, info.duration), length = T.lanes(cuts).length, want = plain ? await pictureOf(file) : { frames: length * 24, secs: length };
     const full = crop() || outputSize(info.width, info.height, 1080);
@@ -1454,11 +1587,13 @@ $('#export').onclick = async () => {
     if (!live()) return;
     if (!blob) return status('Đã hủy xuất.');
     const out = new File([blob], file.name.replace(/\.[^.]+$/, '') + ' - caption.mp4', { type: 'video/mp4' });
-    status(`Xong, ${(blob.size / 1e6).toFixed(1)} MB${short < 1080 ? ', cỡ 720p vì máy đang không ghi được 1080p' : ''}`, { action: 'Lưu / Chia sẻ', onAction: () => share(out) });
+    status(`Xong, ${(blob.size / 1e6).toFixed(1)} MB${short < 1080 ? ', cỡ 720p vì máy đang không ghi được 1080p' : ''}`, { ok: true, action: 'Lưu / Chia sẻ', onAction: () => share(out) });
   } catch (e) {
+    if (live()) haptic('error');
     if (live() && lost(e)) status(LOST, { error: true, action: 'Chọn lại', onAction: () => choose(project) });
     else if (live()) status('Xuất lỗi: ' + (/decod/i.test(e.message) ? 'iPhone ngừng đọc video giữa chừng. Giữ màn hình sáng, đóng bớt app khác rồi bấm Xuất lại.' : /encoder|mã hóa/i.test(e.message) ? 'iPhone đang không ghi được hình. Tắt hẳn trình duyệt rồi mở lại, hoặc khởi động lại máy, sau đó xuất lại.' : e.message) + (why.length ? ` [${why.join('; ')}]` : ''), { error: true });
   } finally {
+    busy(false);
     awake(false);
     if (freed && live()) replay();
     if (live()) { job = null; $('#again').disabled = false; $('#export').disabled = !ready(); if (!cues.length) rebuild(); }
@@ -1480,6 +1615,7 @@ function restyle() {
   $('#face').parentElement.hidden = $('#leadFace').parentElement.hidden = $('#flat').parentElement.hidden = !story();
   $('#deep').parentElement.hidden = !style.behind;
   stand();
+  dialSize();
   write('look', style);
   keep();
   draw();
@@ -1513,7 +1649,7 @@ function listFonts() {
 }
 /** Sets every control to the current look. */
 function dial() {
-  for (const id of ['accent', 'lead', 'perCue', 'deep', 'shape']) $('#' + id).value = style[id];
+  for (const id of ['accent', 'lead', 'perCue', 'deep']) $('#' + id).value = style[id];
   for (const id of ['autoZoom', 'behind', 'upper', 'flat', 'sfx']) $('#' + id).checked = !!style[id];
   dialSfx();
   for (const id of ['face', 'leadFace']) $('#' + id).value = FACES[style[id]] ? style[id] : defaults()[id];
@@ -1536,7 +1672,6 @@ $('#font-file').onchange = async e => {
 listFonts();
 loadFonts().then(listFonts, () => {}); // storage blocked: the built-in faces remain
 for (const id of ['face', 'leadFace']) $('#' + id).onchange = e => { style[id] = e.target.value; restyle(); };
-$('#shape').onchange = e => { style.shape = e.target.value; heads = null; restyle(); fit(); seek(); };
 $('#autoZoom').onchange = e => { style.autoZoom = e.target.checked; aim(); restyle(); };
 $('#sfx').onchange = e => {
   style.sfx = e.target.checked; restyle(); dialSfx(); rebuild();
@@ -1551,7 +1686,20 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
   $('#editor').classList.toggle('cutting', cutting());
   strip.many = false; strip.choose(null);
   strip.draw(); draw(); supply();
+  haptic('select');
 });
+
+// A finger that rests on a button shows it pressed; Safari wants to be listened to for that.
+addEventListener('touchstart', () => {}, { passive: true });
+// A slider that comes to its middle or to an end is felt.
+const felt = new WeakMap();
+addEventListener('input', e => {
+  const s = e.target;
+  if (s.type !== 'range' || s.id === 'seek') return;
+  const at = +s.value === 0 && +s.min < 0 ? 'mid' : s.value === s.max ? 'most' : s.value === s.min ? 'least' : '';
+  if (at && felt.get(s) !== at) haptic('select');
+  felt.set(s, at);
+}, true);
 
 // Canvas text does not load @font-face by itself; redraw once every face is in.
 Promise.all([loadFaces(), document.fonts.load('700 20px Cap', 'ệ'), document.fonts.load('900 20px Cap', 'ệ')]).then(draw, () => {});
