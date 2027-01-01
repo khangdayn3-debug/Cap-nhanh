@@ -164,7 +164,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     if (sketching) return extra.append(make('p', 'hint', 'Vuốt trên hình để vẽ một đường: phần phía dưới được chỉnh. Khoanh kín một vòng thì chỉnh bên trong.'));
     if (!w) return;
     const chase = chips([['on', chasing !== null ? `Đang bám ${Math.round(chasing * 100)}%` : w.path ? 'Bám lại' : 'Bám theo']], w.path && 'on', () => track(w)), line = w.shape === 'line', hint = w.path ? 'Vùng đang chạy theo vật. Nếu cắt hay dời đoạn sau đó thì bấm Bám lại.' : line ? 'Kéo điểm để nắn đường, chạm vào đường để thêm điểm, kéo chỗ khác để dời cả vùng.' : 'Kéo trên hình để dời vùng. Đặt vùng lên mặt hoặc vật rồi bấm Bám theo.';
-    chase.querySelector('button').disabled = chasing !== null;
+    Object.assign(chase.querySelector('button'), { id: 'chase', disabled: chasing !== null });
     if (w.path && chasing === null) { const off = make('button', '', 'Đứng yên'); off.onclick = () => { set(c => { c.window = still(c.window); }); done(); }; chase.append(off); }
     const sides = chips([[false, 'Chỉnh bên trong'], [true, 'Chỉnh bên ngoài']], !!w.out, v => { set(put('out', v)); done(); }, true);
     if (!line) return extra.append(chase, make('p', 'hint', hint), sides,
@@ -186,7 +186,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     const on = target(), l = on.lane === 'main' ? lanes(edit()).main[on.i] : on.p, id = on.p, t = time(), box = still(w);
     chasing = 0; show();
     try {
-      const { points, start, step } = await follow(box, l.at, Math.min(length(), l.at + l.to - l.from), p => { chasing = p; const b = extra.querySelector('.chips button:disabled'); if (b) b.textContent = `Đang bám ${Math.round(p * 100)}%`; });
+      const { points, start, step } = await follow(box, l.at, Math.min(length(), l.at + l.to - l.from), p => { chasing = p; const b = extra.querySelector('#chase'); if (b) b.textContent = `Đang bám ${Math.round(p * 100)}%`; });
       chasing = null;
       if (target()?.p !== id) return show(); // something else is being adjusted by now
       const at = windowAt({ ...box, path: { points, start, step, at: [0, 0] }, x: 0, y: 0 }, t);

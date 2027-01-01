@@ -99,8 +99,8 @@ const tints = async (say, shot, go, nap) => {
   say(`without colours: ${bare !== pale ? 'another picture' : 'THE SAME'}, back again: ${await grab() === pale ? 'yes' : 'NO'}`);
   $('#grade-reset').click(); await nap(200); open('window'); await chip('Tròn');
   const chase = [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === 'Bám theo'); chase.click();
-  for (let i = 0; i < 300 && !document.querySelector('#grade-extra .hint')?.textContent.includes('chạy theo'); i++) await nap(200);
-  say('following: ' + document.querySelector('#grade-extra .hint')?.textContent + ' ' + $('#status-text').textContent);
+  for (let i = 0; i < 900 && !document.querySelector('#grade-extra .hint')?.textContent.includes('chạy theo'); i++) await nap(200);
+  say('following: ' + document.querySelector('#grade-extra .hint')?.textContent + ' ' + $('#chase')?.textContent + ' ' + $('#status-text').textContent);
   await shot('panel');
   const layers = () => document.querySelectorAll('.piece.adjust').length, before = layers();
   $('#grade-drop').click(); await nap(300); say(`layers ${before}, after deleting ${layers()}`);
