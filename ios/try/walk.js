@@ -80,12 +80,15 @@ const tints = async (say, shot, go, nap) => {
   const turn = (e, v) => { e.value = v; for (const k of ['input', 'change']) e.dispatchEvent(new Event(k)); }, open = k => $(`[data-control=${k}]`).click();
   const put = async (k, v) => { open(k); await nap(50); turn($('#grade-value input'), v); await nap(50); }, chip = async text => { [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === text).click(); await nap(100); };
   const touch = async (x, y) => { const r = $('#frame').getBoundingClientRect(); $('#overlay').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(500); };
+  // masks and the person have panels of their own
+  const own = async tool => { $('#grade-done').click(); $(tool).click(); await nap(150); };
+  const back = async () => { if (!$('#grade').hasAttribute('data-own')) return; $('#grade-drop').click(); await nap(200); await own('#grade-tool'); };
   const all = [['goc', () => {}], ['glow', () => put('glow', 100)], ['halation', () => put('halation', 100)], ['suong', () => put('mist', 100)], ['da', () => put('skin', 100)], ['vien', () => put('fringe', 100)], ['tuoi', () => put('vibrance', 100)],
-    ['nen den trang', async () => { open('part'); await chip('Chỉ nền'); await put('satur', -100); await put('bright', -50); }], ['nen nhoe', async () => { open('part'); await chip('Chỉ nền'); await put('blur', 60); }],
-    ['nguoi', async () => { open('part'); await chip('Chỉ người'); await chip('Xem vùng được chỉnh'); }], ['tron', async () => { open('window'); await chip('Tròn'); await chip('Chỉnh bên ngoài'); await put('bright', -80); }],
-    ['dai', async () => { open('window'); await chip('Dải chuyển'); await put('temp', -100); await put('bright', -60); }], ['hut', async () => { open('key'); await chip('Hút màu'); await touch(0.35, 0.8); for (let i = 0; i < 50 && !$('.swatch'); i++) await nap(200); say('picked ' + $('.swatch')?.style.background); await put('satur', -100); }],
+    ['nen den trang', async () => { await own('#part-tool'); await chip('Nền'); await put('satur', -100); await put('bright', -50); }], ['nen nhoe', async () => { await own('#part-tool'); await chip('Nền'); await put('blur', 60); }],
+    ['nguoi', async () => { await own('#part-tool'); await chip('Người'); await chip('Xem vùng được chỉnh'); }], ['tron', async () => { await own('#mask-tool'); await chip('Tròn'); await chip('Chỉnh bên ngoài'); await put('bright', -80); }],
+    ['dai', async () => { await own('#mask-tool'); await chip('Dải chuyển'); await put('temp', -100); await put('bright', -60); }], ['hut', async () => { open('key'); await chip('Hút màu'); await touch(0.35, 0.8); for (let i = 0; i < 50 && !$('.swatch'); i++) await nap(200); say('picked ' + $('.swatch')?.style.background); await put('satur', -100); }],
     ['duong', async () => { // a line drawn across the picture, then one of its points dragged
-      open('window'); await chip('Đường vẽ');
+      await own('#mask-tool'); await chip('Đường vẽ');
       $('#frame').setPointerCapture = () => {}; // a made-up finger cannot be captured
       const swipe = async points => { const r = $('#frame').getBoundingClientRect(); for (const [i, [x, y]] of [...points, points.at(-1)].entries()) { $('#overlay').dispatchEvent(new PointerEvent(!i ? 'pointerdown' : i === points.length ? 'pointerup' : 'pointermove', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(30); } };
       await swipe([[0.05, 0.65], [0.3, 0.55], [0.5, 0.52], [0.7, 0.55], [0.95, 0.65]]); await put('bright', -80);
@@ -97,19 +100,19 @@ const tints = async (say, shot, go, nap) => {
     try { $('#grade-reset').click(); await nap(150); await act(); await nap(900); } catch (e) { say(`tint ${name}: ${e.message}`); }
     const img = new Image(); img.src = await grab(); await img.decode();
     ctx.drawImage(img, i % 4 * 300, Math.floor(i / 4) * 533, 300, 533); ctx.font = '30px sans-serif'; ctx.fillStyle = '#ff0'; ctx.fillText(name, i % 4 * 300 + 6, Math.floor(i / 4) * 533 + 32);
-    if (name === 'nguoi') { $('#grade-done').click(); $('#grade-tool').click(); await nap(100); } // which ends the showing
+    await back(); // the layer of a mask or of the person goes, and with it the showing
   }
   const pale = await grab(); $('#bare').click(); await nap(900);
   const bare = await grab(); $('#bare').click(); await nap(900);
   say(`without colours: ${bare !== pale ? 'another picture' : 'THE SAME'}, back again: ${await grab() === pale ? 'yes' : 'NO'}`);
-  $('#grade-reset').click(); await nap(200); open('window'); await chip('Tròn');
+  $('#grade-reset').click(); await nap(200); await own('#mask-tool'); await chip('Tròn');
   const chase = [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === 'Bám theo'); chase.click();
   for (let i = 0; i < 900 && !document.querySelector('#grade-extra .hint')?.textContent.includes('chạy theo'); i++) await nap(200);
   say('following: ' + document.querySelector('#grade-extra .hint')?.textContent + ' ' + $('#chase')?.textContent + ' ' + $('#status-text').textContent);
   await shot('panel');
   const layers = () => document.querySelectorAll('.piece.adjust').length, before = layers();
   $('#grade-drop').click(); await nap(300); say(`layers ${before}, after deleting ${layers()}`);
-  open('part'); await nap(100); await shot('ground'); $('#grade-reset').click(); await nap(700);
+  await own('#part-tool'); await chip('Nền'); await shot('ground'); await back(); $('#grade-reset').click(); await nap(700);
   const flat = await grab(), pick = async v => { $('#lut').value = v; $('#lut').dispatchEvent(new Event('change')); await nap(900); return grab(); };
   await pick('delog:'); // on a photo it does nothing: only recordings can be log
   open('log'); await nap(100); say(`delog: ${$('#lut').selectedOptions[0].text}, dials ${document.querySelectorAll('#grade-extra input[type=range]').length}, off again: ${await pick('') === flat ? 'as before' : 'NOT as before'}`); await pick('delog:'); await shot('log'); await pick('');

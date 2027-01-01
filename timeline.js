@@ -64,6 +64,14 @@ export function grades(edit) {
   for (const l of [...adjust].sort((a, b) => a.row - b.row)) if (!l.off) put(l.at, end(l), l.color);
   return out;
 }
+/** What an adjustment is limited to: a drawn mask, the person, the background behind them, or nothing. */
+export const kindOf = c => c?.window ? 'window' : c?.part || (c?.ground ? 'back' : '');
+/** The piece a panel of one kind works on: the chosen one when it is of that kind, else the top such layer at t. The panel of whole pictures ('') takes whatever is chosen. */
+export function gradeTarget(edit, kind, sel, t) {
+  if (sel && ['main', 'over', 'adjust'].includes(sel.lane)) { const p = edit[sel.lane][sel.i]; if (!kind || kindOf(p.color) === kind) return { ...sel, p }; }
+  const p = lanes(edit).adjust.filter(l => t >= l.at - 0.001 && t < l.at + l.to && kindOf(l.color) === kind).sort((a, b) => b.row - a.row)[0];
+  return p ? { lane: 'adjust', i: edit.adjust.indexOf(p), p } : null;
+}
 /** Puts every layer in the lowest row where it covers no other one; a layer keeps its row when it can. `first`: the one that was just moved. */
 export function stack(edit, first) {
   const placed = [], meets = (a, b) => a.at < end(b) - near && b.at < end(a) - near;

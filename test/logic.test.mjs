@@ -480,3 +480,13 @@ console.log('keyframes ok');
   assert.deepEqual([T.shots(edit).filter(s => s.gap).length, T.sounds(edit).map(s => s.media), T.untouched(edit, 10)], [2, ['b'], false], 'a hidden clip is black and silent');
   console.log('hidden layers ok');
 }
+{
+  const T = await import('../timeline.js'), edit = T.fresh(10);
+  T.addLayer(edit, 0, 10, { bright: 5 });
+  T.addLayer(edit, 0, 10, { window: { shape: 'round' } });
+  T.addLayer(edit, 0, 10, { ground: '#000000' });
+  const of = (kind, sel) => T.gradeTarget(edit, kind, sel, 3)?.i ?? null;
+  assert.deepEqual([of(''), of('window'), of('back'), of('person')], [0, 1, 2, null], 'each panel finds its own layer');
+  assert.deepEqual([of('window', { lane: 'main', i: 0 }), of('', { lane: 'adjust', i: 1 })], [1, 1], 'a clip without a mask is passed over, a chosen layer is taken');
+  console.log('panels of one kind ok');
+}

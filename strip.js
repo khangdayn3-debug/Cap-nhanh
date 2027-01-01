@@ -1,6 +1,6 @@
 // The timeline on screen. It scrolls under a fixed line, the moment being shown. Tap a piece to choose it, then pull its
 // ends or drag it, a picture also up or down to the other row: while the magnet is on, a piece of the main track changes places with the others. Two fingers change the scale.
-import { lanes, reach, space, trim, move, slot, reorder, landing, joints, cuts, edges, snap, keyTimes } from './timeline.js';
+import { lanes, reach, space, trim, move, slot, reorder, landing, joints, cuts, edges, snap, keyTimes, kindOf } from './timeline.js';
 import { haptic } from './lib/core.js';
 
 const TILE = 40, WAVE = { main: '#3fd6ab', voice: '#a7f3e4', music: '#e3d3ff', fx: '#bfe4ff' }, HIGH = { cues: 32, over: 46, main: 60, voice: 36, music: 36, fx: 32, adjust: 30 }, GAP = 10, RULER = 24;
@@ -122,7 +122,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
   }
   function piece(lane, p, i, top, file) { // `base`: where the main row stands
     const el = make('button', 'piece ' + lane), wide = (p.to - p.from) * scale, x = p.at * scale, on = at(lane, i) >= 0, sel = { lane, i };
-    const name = lane === 'adjust' ? 'Chỉnh màu' : lane === 'music' || lane === 'fx' ? file?.name || 'Âm thanh' : lane === 'voice' ? 'Giọng nói' : p.still ? 'Ảnh' : p.media ? 'Video ghép' : 'Video';
+    const name = lane === 'adjust' ? { window: 'Mask', person: 'Người', back: 'Nền' }[kindOf(p.color)] || 'Chỉnh màu' : lane === 'music' || lane === 'fx' ? file?.name || 'Âm thanh' : lane === 'voice' ? 'Giọng nói' : p.still ? 'Ảnh' : p.media ? 'Video ghép' : 'Video';
     el.style.cssText = `left:${x}px;top:${top}px;width:${Math.max(4, wide - 2)}px;height:${HIGH[lane]}px`;
     el.ariaLabel = `${name}, ${secs(p.to - p.from)}`; el.ariaPressed = String(on);
     if (p.color && lane !== 'adjust') el.classList.add('graded');
@@ -290,7 +290,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
           if (p.gap) return;
           const file = lane === 'adjust' ? null : files(p.media), y = y0 + (lane === 'adjust' ? p.row * (HIGH.adjust + GAP) : 0), now = () => piece(lane, p, i, y, file);
           if (at(lane, i) >= 0) out.push(...now());
-          else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, !!p.color, !!p.off, y, base, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
+          else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, !!p.color, lane === 'adjust' && kindOf(p.color), !!p.off, y, base, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
         });
       }
       if (lane === 'main') {
