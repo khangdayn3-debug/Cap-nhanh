@@ -24,7 +24,10 @@ globalThis.walk = async (say, shot, reload) => {
   }
   say(JSON.stringify({ secure: isSecureContext, page: innerWidth + 'x' + innerHeight, top: getComputedStyle($('#editor')).paddingTop }));
   await nap(800); await shot('home');
-  let t0 = performance.now(); $('#pick').click();
+  $('#pick').click();
+  await till('the video', () => !$('#editor').hidden && $('#strip .none')); await nap(1500); await shot('imported');
+  $('[data-group=text]').click(); $('#make-cues').click(); await nap(600); await shot('speech');
+  let t0 = performance.now(); $('#speech-go').click(); $('#unpick').click();
   await till('captions', () => $('.cue')); say('captions after ' + Math.round(performance.now() - t0) + ' ms, ' + document.querySelectorAll('.cue').length);
   await nap(2500);
   const at = () => +$('#seek').value * parseFloat($('#total').textContent.split(':')[1]);
@@ -68,7 +71,7 @@ globalThis.walk = async (say, shot, reload) => {
 const tints = async (say, shot, go, nap) => {
   const $ = s => document.querySelector(s), grab = async () => JSON.parse(await webkit.messageHandlers.core.postMessage({ what: 'grab', json: '{"w":300}' }));
   if (!globalThis.webkit?.messageHandlers?.core) return;
-  await go(13); $('#grade-tool').click(); await nap(300);
+  await go(13); $('#grade-tool').click(); await nap(300); await shot('adjust'); $('[data-grade=filter]').click(); await nap(300); await shot('filter'); $('[data-grade=adjust]').click();
   const turn = (e, v) => { e.value = v; for (const k of ['input', 'change']) e.dispatchEvent(new Event(k)); }, open = k => $(`[data-control=${k}]`).click();
   const put = async (k, v) => { open(k); await nap(50); turn($('#grade-value input'), v); await nap(50); }, chip = async text => { [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === text).click(); await nap(100); };
   const touch = async (x, y) => { const r = $('#frame').getBoundingClientRect(); $('#overlay').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(500); };
@@ -101,7 +104,7 @@ const tints = async (say, shot, go, nap) => {
     const p = Object.assign(document.createElement('canvas'), { width: 300, height: 400 }), x = p.getContext('2d'), sky = x.createLinearGradient(0, 0, 0, 400); sky.addColorStop(0, '#275a7f'); sky.addColorStop(0.5, '#d6d4bc'); sky.addColorStop(0.7, '#be916b'); sky.addColorStop(1, '#2a1c14'); x.fillStyle = sky; x.fillRect(0, 0, 300, 400);
     const d = new DataTransfer(); d.items.add(new File([await new Promise(r => p.toBlob(r))], 'mau.png', { type: 'image/png' })); $('#lut-picture').files = d.files; $('#lut-picture').dispatchEvent(new Event('change'));
     for (let i = 0; i < 40 && !$('#lut').value; i++) await nap(250);
-    await nap(900); say(`like a picture: ${$('#lut').value || 'NOTHING'}, ${await grab() === flat ? 'THE SAME' : 'another picture'}, ${$('#lut-note').textContent}${$('#status-text').textContent}`); $('#lut').scrollIntoView(); await shot('like');
+    await nap(900); say(`like a picture: ${$('#lut').value || 'NOTHING'}, ${await grab() === flat ? 'THE SAME' : 'another picture'}, ${$('#lut-note').textContent}${$('#status-text').textContent}`); $('[data-grade=filter]').click(); await shot('like'); $('[data-grade=adjust]').click();
   }
   $('#grade-done').click(); document.querySelector('#tools [data-presets]').click(); await nap(300); await shot('preset'); $('#presets-close').click(); $('#grade-tool').click(); await nap(200);
   c.style.cssText = 'position:fixed;inset:0;margin:auto;width:100%;z-index:99;background:#000'; document.body.append(c); await nap(300); await shot('tints'); c.remove();

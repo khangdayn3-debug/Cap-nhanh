@@ -342,9 +342,12 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     $('#bare').hidden = box.hidden && !(document.documentElement.classList.contains('native') && edit() && grades(edit()).some(g => changes(g.color)));
   }
   const open = on => { box.hidden = !on; $('#tools').hidden = on; aiming = false; tell(''); if (plain) see(false); compare(); if (seen) { seen = false; preview(); } show(); redraw(); };
-  /** Opens the panel at one of its controls. */
-  function focus(key) { control = key; open(true); rail.querySelector(`[data-control=${key}]`)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
+  document.querySelectorAll('[data-grade]').forEach(b => { b.onclick = () => {
+    box.dataset.view = b.dataset.grade; box.scrollTop = 0;
+    document.querySelectorAll('[data-grade]').forEach(x => { x.ariaPressed = String(x === b); });
+    haptic('select');
+  }; });
   $('#grade-tool').onclick = () => open(box.hidden);
   $('#grade-done').onclick = () => open(false);
-  return { show, outline, compare, focus, shown: () => seen ? color() : null, close: () => { if (!box.hidden) open(false); } };
+  return { show, outline, compare, shown: () => seen ? color() : null, close: () => { if (!box.hidden) open(false); } };
 }

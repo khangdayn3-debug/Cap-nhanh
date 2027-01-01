@@ -25,7 +25,7 @@ export async function remove({ id }) {
 /** Newest first; `video` tells whether the video is here too. */
 export async function list() {
   const [projects, videos] = await Promise.all([store.all('projects'), store.keys('videos')]);
-  return projects.filter(p => p.words?.length).sort((a, b) => b.at - a.at).map(p => ({ project: p, video: videos.includes(p.id) }));
+  return projects.filter(p => p.words).sort((a, b) => b.at - a.at).map(p => ({ project: p, video: videos.includes(p.id) }));
 }
 
 /** Phones name videos IMG_1234: the first words say more. */

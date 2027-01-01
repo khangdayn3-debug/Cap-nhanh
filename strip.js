@@ -4,7 +4,7 @@ import { lanes, reach, space, trim, move, slot, reorder, landing, joints, cuts, 
 import { haptic } from './lib/core.js';
 
 const TILE = 40, WAVE = { main: '#3fd6ab', voice: '#a7f3e4', music: '#e3d3ff', fx: '#bfe4ff' }, HIGH = { cues: 30, over: 44, main: 56, voice: 34, music: 34, fx: 30, adjust: 28 }, GAP = 6;
-const ROWS = ['main', 'over', 'cues', 'voice', 'music', 'fx', 'adjust']; // from the top
+const ROWS = ['main', 'over', 'voice', 'music', 'cues', 'fx', 'adjust']; // from the top
 const SIGNS = { // what a row holds, shown beside its start
   over: '<rect x="3" y="3" width="18" height="18" rx="3"/><rect x="11" y="11" width="7" height="7" rx="1.5"/>', cues: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>', voice: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/>',
   music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>', fx: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', adjust: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/>'
@@ -30,9 +30,9 @@ export function peaksOf(samples, rate) {
  * `setCover()` takes the picture on show for the project;
  * `change(fn)` runs an edit; `chosen()` hears that the selection changed; `cue(i, again)` that a caption was tapped, `again` when it was chosen before;
  * `cross(i)` that the mark between piece i of the main track and the one before it was tapped, `crossed()` tells which one is open;
- * `addFx()` that the empty track of effects was tapped; `climb(sel, t)` moves a picture to the other row, to start at t.
+ * `addSound()` and `addCues()` that the empty track of sounds or of captions was tapped; `climb(sel, t)` moves a picture to the other row, to start at t.
  */
-export function makeStrip(box, player, { state, change, chosen, cue, addFx, climb, cross, crossed, setCover }) {
+export function makeStrip(box, player, { state, change, chosen, cue, addSound, addCues, climb, cross, crossed, setCover }) {
   const rail = box.firstElementChild, make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
   let scale = 62, sels = [], many = false, count = 0, dragged = false; // pixels per second; chosen { lane, i }, captions under 'cues'; whether taps add up; captions there were
   const at = (lane, i) => sels.findIndex(s => s.lane === lane && s.i === i);
@@ -223,6 +223,14 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
   }
 
   let base = 24; // the top of the main row
+  /** An empty track that says what can go on it. */
+  function blank(text, lane, top, length, act) {
+    const add = make('button', 'none');
+    add.append(make('span', '', text));
+    add.style.cssText = `left:0;width:${Math.max(180, length * scale)}px;top:${top}px;height:${HIGH[lane]}px`;
+    add.onclick = () => dragged || act();
+    return add;
+  }
   function draw() {
     if (!seen()) return;
     obey();
@@ -245,7 +253,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
     for (const lane of ROWS) {
       const y0 = top;
       if (lane === 'cues') {
-        if (!cues.length) continue;
+        if (!cues.length) out.push(blank('+ Phụ đề', lane, top, length, addCues));
         cues.forEach((c, i) => {
           const text = c.words.map(w => w.text).join(' '), on = at('cues', i) >= 0;
           out.push(same(['cue', i, c.start, c.end, c.words[0].off, on, y0, scale, length, text], () => {
@@ -258,13 +266,8 @@ export function makeStrip(box, player, { state, change, chosen, cue, addFx, clim
           }));
         });
       } else {
-        if (lane === 'fx' && !all.fx.length) {
-          const add = make('button', 'none');
-          add.append(make('span', '', '+ Hiệu ứng âm thanh'));
-          add.style.cssText = `left:0;width:${Math.max(180, length * scale)}px;top:${top}px;height:${HIGH.fx}px`;
-          add.onclick = () => dragged || addFx();
-          out.push(add);
-        } else if (lane === 'voice' && !edit.voice || !all[lane].length) continue;
+        if (lane === 'music' && !all.music.length) out.push(blank('+ Thêm âm thanh', lane, top, length, addSound));
+        else if (lane === 'voice' && !edit.voice || !all[lane].length) continue;
         if (lane === 'main') { base = top; box.parentElement.style.setProperty('--main', top + 'px'); }
         all[lane].forEach((p, i) => {
           if (p.gap) return;

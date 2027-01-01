@@ -301,7 +301,7 @@ $('#seek').oninput = e => player.seek(e.target.value * player.length);
 let grade = null; // the panel of colours
 const strip = makeStrip($('#strip'), player, {
   state: () => ({ edit, cues, length: player.length, cover: project?.thumb, files: media => ({ ...(media ? bellOf(media) || project.media[media] : { duration: info.duration, peaks: project.peaks }), thumbs: thumbs.get(media) }) }),
-  change, addFx: () => shelve('fx'), cross: openCross, crossed: () => $('#cross').hidden ? null : joint,
+  change, addSound: () => shelve('music'), addCues: () => $('#make-cues').click(), cross: openCross, crossed: () => $('#cross').hidden ? null : joint,
   climb(sel, t) {
     const speaks = sel.lane === 'main' && !edit.main[sel.i].media && !edit.voice, next = change(edit => T.climb(edit, sel, t));
     strip.choose(next ?? sel);
@@ -394,14 +394,21 @@ function tools() {
   if (pieces.length && pieces.every(s => s.lane === 'adjust')) for (const id of ['#detach', '#cross-tool', '#swap', '#loud']) $(id).hidden = true;
   grade?.show();
   if (!story()) $('#stack').hidden = true;
+  if (!cues.length) for (const b of document.querySelectorAll('#tools [data-tab=text], #all-cues')) b.hidden = true;
   $('#many').ariaPressed = String(many);
   name('#many', many ? `Đã chọn ${pieces.length + list.length}` : 'Chọn nhiều');
   name('#stack', LAYOUTS[nextLayout()].name);
   name('#hide-cues', chosen.length && chosen.every(isOff) ? 'Hiện chữ' : 'Ẩn chữ');
 }
-document.querySelectorAll('[data-group]').forEach(b => { b.onclick = () => { group = b.dataset.group; tools(); haptic('select'); }; });
+document.querySelectorAll('[data-group]').forEach(b => { b.onclick = () => {
+  haptic('select');
+  if (b.dataset.group === 'edit') { // cutting is about one clip: the one under the white line is chosen
+    const clip = T.clipAt(edit, player.time);
+    return clip ? strip.choose({ lane: 'main', i: clip.i }) : advise('Đặt vạch trắng vào một đoạn hình rồi bấm lại.');
+  }
+  group = b.dataset.group; tools();
+}; });
 document.querySelectorAll('[data-shape]').forEach(b => { b.onclick = () => { style.shape = b.dataset.shape; heads = null; restyle(); fit(); seek(); tools(); haptic('select'); }; });
-document.querySelectorAll('[data-fx]').forEach(b => { b.onclick = () => { player.pause(); grade.focus(b.dataset.fx); }; });
 $('#many').onclick = () => {
   strip.many = !strip.many;
   if (strip.many) tools(); else strip.choose(null);
@@ -668,7 +675,7 @@ const ask = id => new Promise(answer => {
   sheet.onclose = () => answer(sheet.returnValue);
   if (!sheet.open) sheet.showModal(); // two quick taps ask once
 });
-document.querySelectorAll('#where button, #keep button, #size button, #guide button').forEach(b => { b.onclick = () => b.closest('dialog').close(b.value); });
+document.querySelectorAll('#where button, #keep button, #size button, #guide button, #speech > button').forEach(b => { b.onclick = () => b.closest('dialog').close(b.value); });
 let instead = null; // the piece the next picture takes the place of
 const pickPicture = sel => { instead = sel; player.pause(); if (native) fetchFile('any').then(f => f && addPicture(f), e => status('Không lấy được file: ' + e.message, { error: true })); else $('#picture-file').click(); };
 $('#add-picture').onclick = $('#plus').onclick = () => pickPicture(null);
@@ -1098,8 +1105,8 @@ function rebuild() {
   seek();
   supply();
 }
-/** Something to export: captions, or a timeline that was worked on. */
-const ready = () => cues.length || (!T.untouched(edit, info.duration) || T.zooms(edit).length > 0) && (!words.length || !story() || words[0].b);
+/** Something to export: any video, once the screens of its captions are chosen. */
+const ready = () => cues.length || !words.length || !story() || !!words[0].b;
 
 const field = row => row.children[1];
 /** Puts an edited line on the video. Leaving a field does it too, but a phone can hide the keyboard without leaving. */
@@ -1341,8 +1348,9 @@ async function open(f, saved, replace) {
   strip.many = false; strip.choose(null);
   dial();
   fit();
-  if (!words.length || !project.heard) listen(words.length > 0);
+  if (words.length && !project.heard) listen(true); // a project from before the recognition was kept
   rebuild();
+  if (saved) note(); else keep(); // the state to undo back to; a new video is in the library at once
   projects.saveVideo(project.id, f, replace).catch(() => job || !$('#status').hidden || status('Máy không đủ chỗ để lưu video này. Lời vẫn được lưu, khi mở lại dự án cần chọn lại video.', { error: true }));
 }
 /** Every panel and the full screen closed, so that the next project starts with its timeline. */
@@ -1423,7 +1431,7 @@ async function listen(again, online) {
     project.heard = found.map(({ text, start, end }) => ({ text, start, end }));
     project.voice = voiceOf(samples, RATE);
     project.peaks = peaksOf(samples, RATE);
-    forget(); // the words are new or their old times are off: nothing to go back to
+    if (words.length) forget(); // the old words or their old times: nothing to go back to
     if (again) for (let k = 0; k < words.length; k += 300) align(k, k + 300); // in parts: the work grows with the square of the length
     else words = breakLines(found, style.perCue);
     asked.delete(project); // new words to read
@@ -1443,12 +1451,13 @@ async function listen(again, online) {
     if (live()) { job = null; $('#again').disabled = false; rebuild(); }
   }
 }
-function choose(p) {
+function choose(p, from = 'video') {
   if (!native) { wanted = p; return $('#file').click(); }
   $('#home-error').textContent = '';
-  fetchFile('video').then(f => f && open(f, p, !!p), e => { $('#home-error').textContent = 'Không lấy được video: ' + e.message; });
+  fetchFile(from).then(f => f && open(f, p, !!p), e => { $('#home-error').textContent = 'Không lấy được video: ' + e.message; });
 }
 $('#pick').onclick = () => choose(null);
+$('#pick-file').onclick = () => choose(null, 'file');
 $('#file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) open(f, wanted, !!wanted); };
 $('#back').onclick = () => {
   leave();
@@ -1464,35 +1473,50 @@ $('#back').onclick = () => {
   glide($('#home'));
   listProjects();
 };
-$('#again').onclick = () => { if (!words.length || confirm('Nhận dạng lại sẽ thay toàn bộ lời đã sửa. Tiếp tục?')) listen(); };
+/** Asks for the language and the model, then makes the captions. */
+$('#make-cues').onclick = $('#again').onclick = async () => {
+  if (job) return;
+  leave(); player.pause();
+  $('#speech-go').textContent = words.length ? 'Nhận dạng lại' : 'Tạo phụ đề';
+  const mine = project;
+  if (await ask('#speech') !== 'go' || project !== mine || job) return;
+  if (!words.length || confirm('Nhận dạng lại sẽ thay toàn bộ lời đã sửa. Tiếp tục?')) listen();
+};
 
 /* ---------- past projects ---------- */
 const when = d => `${d.getDate()}/${d.getMonth() + 1} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 async function listProjects() {
   const found = await projects.list().catch(() => []); // storage blocked: nothing to show
-  $('#past').hidden = !found.length;
-  $('#projects').replaceChildren(...found.map(({ project: p, video: here }) => {
-    const row = document.createElement('div'), go = document.createElement('button'), text = document.createElement('span'), title = document.createElement('b'), about = document.createElement('small'), drop = document.createElement('button');
-    const pic = document.createElement(p.thumb ? 'img' : 'i');
+  $('#none').hidden = !!found.length;
+  $('#count').textContent = found.length ? `${found.length} dự án` : '';
+  const today = new Date().setHours(0, 0, 0, 0), age = at => at >= today ? 'Hôm nay' : at >= today - 6 * 864e5 ? '7 ngày qua' : 'Trước đó';
+  let group = '';
+  $('#projects').replaceChildren(...found.flatMap(({ project: p, video: here }) => {
+    const make = (tag, text = '') => Object.assign(document.createElement(tag), { textContent: text });
+    const row = make('div'), go = make('button'), shot = make('span'), text = make('span'), title = make('b', projects.titleOf(p)), drop = make('button', '✕');
+    const pic = make(p.thumb ? 'img' : 'i');
     if (p.thumb) { pic.src = p.thumb; pic.alt = ''; }
-    title.textContent = projects.titleOf(p);
-    about.textContent = [p.at && when(new Date(p.at)), clock(p.duration), here ? `${Math.max(1, Math.round(p.size / 1e6))} MB` : 'cần chọn lại video'].filter(Boolean).join(' · ');
+    const about = make('small', here ? [p.at && when(new Date(p.at)), `${Math.max(1, Math.round(p.size / 1e6))} MB`].filter(Boolean).join(' · ') : 'Cần chọn lại video');
+    shot.className = 'shot'; shot.append(pic, make('small', clock(p.duration)));
     text.append(title, about);
-    go.className = 'open'; go.append(pic, text);
+    go.className = 'open'; go.append(shot, text);
     go.onclick = async () => {
       if (!here) return choose(p);
       const blob = await projects.videoOf(p).catch(() => null);
       if (blob) open(named(blob, p.name, blob.type), p);
       else $('#home-error').textContent = 'Không đọc được video đã lưu của dự án này.';
     };
-    drop.textContent = 'Xóa'; drop.ariaLabel = 'Xóa dự án ' + title.textContent;
+    drop.ariaLabel = 'Xóa dự án ' + title.textContent;
     drop.onclick = async () => {
       if (!confirm('Xóa dự án này khỏi app? Video gốc trong máy không bị ảnh hưởng.')) return;
       try { await projects.remove(p); } catch (e) { $('#home-error').textContent = 'Không xóa được dự án: ' + e.message; }
       listProjects();
     };
     row.append(go, drop);
-    return row;
+    const head = age(p.at || 0);
+    if (head === group) return [row];
+    group = head;
+    return [make('h3', head), row];
   }));
 }
 projects.adoptOld().catch(() => {}).then(listProjects).then(comeBack);
@@ -1509,7 +1533,8 @@ async function comeBack() {
 
 $('#lang').value = read('lang') || 'vi';
 $('#lang').onchange = e => write('lang', e.target.value);
-if (native) { $('#engine').prepend(new Option('Trong iPhone (không cần mạng)', 'phone')); $('#promise').textContent = 'Chọn video, caption tự hiện ra. Video luôn nằm trên máy.'; }
+if (native) { $('#engine').prepend(new Option('Trong iPhone (không cần mạng)', 'phone')); $('#promise').textContent = 'Video luôn nằm trên máy.'; }
+else $('#pick b').textContent = 'Nhập video'; // the browser's own chooser offers Photos and Files
 $('#engine').value = read('engine') || (native ? 'phone' : 'cloud');
 if (!$('#engine').value) $('#engine').value = 'cloud'; // a model that is no longer offered
 const showKey = () => { $('#gemini').hidden = $('#engine').value !== 'gemini' && !key(); $('#saved').hidden = !key(); }; // a saved key can be changed whatever model is picked

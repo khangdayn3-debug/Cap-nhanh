@@ -22,6 +22,9 @@ Dễ nhầm:
 - Chỉnh màu chỉ có trong app iPhone, trình duyệt ẩn nút này. Muốn xem bảng màu trong trình duyệt thì gọi `document.querySelector('#grade-tool').click()`.
 - Chiều cao tính từ trên xuống ở trang, từ dưới lên trong Core Image.
 - Giao diện: biến thiết kế (màu, cỡ, thời gian chuyển động) ở `:root` trong `style.css`. Nút dưới cùng hiện theo `data-on` (`tools()` trong `main.js`). Có animation mới thì phải tắt được bằng `prefers-reduced-motion`.
+- Nhập video không tự tạo phụ đề: người dùng bấm Phụ đề → Tạo phụ đề (bảng `#speech`, chọn ngôn ngữ và model ở đó). Công cụ cắt chỉ có khi một đoạn được chọn; glow, halation… nằm trong Bộ lọc → Điều chỉnh.
+- Thuộc tính `data-tab` dành cho nút đổi bảng của trình dựng, đừng dùng cho thứ khác.
+- `refences/` là video mẫu của người dùng, không commit.
 - Khung hình chính chỉ cho phóng to (`keys` trên đoạn chính). `T.ramp` trong `timeline.js` và `pinnedZoom` trong `ios/Look.swift` phải tính giống nhau.
 - Ghép hình dùng giá trị màu nguyên bản (working colour space là `NSNull`), đừng thêm chuyển đổi màu.
 - Trong `ios/`, các file `*.swift` nằm ngay thư mục này được biên dịch chung vào app; thêm file mới không cần khai báo. Riêng bước Paint trong `.github/workflows/ios.yml` liệt kê file bằng tay.

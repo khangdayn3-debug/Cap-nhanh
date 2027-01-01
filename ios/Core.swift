@@ -6,7 +6,7 @@ import UIKit
 import UniformTypeIdentifiers
 import WebKit
 
-@MainActor final class Core: NSObject, WKScriptMessageHandlerWithReply, PHPickerViewControllerDelegate {
+@MainActor final class Core: NSObject, WKScriptMessageHandlerWithReply, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
     struct Ask: Decodable { let path, key, name, type, text, data, kind: String?; let t, x, y, w, h, step, from, to: Double?; let most, count: Int?; let play: Bool?; let plan: Plan?; let screen: Screen?; let grade: Grade?; let keys: [[Double]]? }
     struct Box: Encodable { let path: String }
     struct Spot: Encodable { let t: Double }
@@ -16,6 +16,7 @@ import WebKit
     let stage = Stage()
     unowned let page: Page
     private var picked: CheckedContinuation<PHPickerResult?, Never>?
+    private var opened: CheckedContinuation<URL?, Never>?
     private var screens: [Screen] = [], job: Task<Void, Error>?, search: Task<[Double], Error>?, chase: Task<Track.Path, Error>?, fetch: Fetch?
 
     init(_ page: Page) {
@@ -43,7 +44,7 @@ import WebKit
         func file() throws -> URL { try Shelf.place(need(a.path)) }
         switch what {
         // files
-        case "pick": return try await pick(video: a.kind == "video")
+        case "pick": return try await a.kind == "file" ? browse() : pick(video: a.kind == "video")
         case "append": // a file of the page, piece by piece
             let path = a.path ?? Shelf.fresh(Shelf.ending(a.name ?? "", type: a.type ?? "")), url = try Shelf.place(path)
             guard path.hasPrefix("tmp/"), let data = Data(base64Encoded: try need(a.data)) else { throw Trouble("Không nhận được file.") }
@@ -184,6 +185,22 @@ import WebKit
         return try json(Shelf.held(path, name: raw.name, type: "image/jpeg"))
         #endif
     }
+    /// A video from Files; the picker hands over a copy of its own.
+    private func browse() async throws -> String {
+        #if PROBE
+        return try await pick(video: true)
+        #else
+        let sheet = UIDocumentPickerViewController(forOpeningContentTypes: [.movie], asCopy: true)
+        sheet.delegate = self
+        opened?.resume(returning: nil)
+        guard let url = await withCheckedContinuation({ (c: CheckedContinuation<URL?, Never>) in opened = c; page.present(sheet, animated: true) }) else { return "null" }
+        let ending = Shelf.ending(url.lastPathComponent), path = Shelf.fresh(ending)
+        try FileManager.default.moveItem(at: url, to: Shelf.place(path))
+        return try json(Shelf.held(path, name: url.lastPathComponent, type: ending == "mov" ? "video/quicktime" : "video/mp4"))
+        #endif
+    }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { opened?.resume(returning: urls.first); opened = nil }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { opened?.resume(returning: nil); opened = nil }
     private func copy(_ item: NSItemProvider, _ type: UTType) async throws -> (path: String, name: String) {
         try await withCheckedThrowingContinuation { done in
             _ = item.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, error in
