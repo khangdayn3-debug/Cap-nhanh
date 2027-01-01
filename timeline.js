@@ -22,7 +22,7 @@ const len = p => p.to - p.from, end = p => p.at + len(p), near = 1e-3;
 export const fresh = duration => ({ main: [{ from: 0, to: duration }], over: [], voice: null, music: [], fx: [], adjust: [], loud: 1 });
 /** Nothing edited yet: the video plays and exports as it is. */
 export const untouched = (edit, duration) => edit.main.length === 1 && !edit.main[0].media && edit.main[0].from === 0 && edit.main[0].to === duration &&
-  !edit.over.length && !edit.voice && !edit.music.length && !edit.fx.length && !edit.adjust?.length && !edit.main[0].color && edit.loud === 1 && !edit.mute;
+  !edit.over.length && !edit.voice && !edit.music.length && !edit.fx.length && !edit.adjust?.length && !edit.main[0].color && !edit.main[0].off && edit.loud === 1 && !edit.mute;
 
 /** Every track with the place of its pieces, and how long the whole lasts. */
 export function lanes(edit) {
@@ -39,9 +39,9 @@ const joined = list => list.reduce((out, s) => { const o = out.at(-1); if (follo
 export function shots(edit) {
   const { main, over, shown, length } = lanes(edit), out = [];
   const put = (p, a, b, enter) => { if (b - a > near) out.push({ start: a, end: b, media: p.media, from: p.still ? 0 : p.from + a - p.at, still: p.still, gap: p.gap, ...(enter && { enter }) }); };
-  const base = [...main, { at: shown, from: 0, to: length - shown, gap: true }], under = (a, b) => base.forEach(p => put(p, Math.max(a, p.at), Math.min(b, end(p)), p.at >= a - near && !p.gap && out.length && !out.at(-1).gap && p.enter));
+  const base = [...main.map(p => p.off ? { ...p, gap: true, media: undefined } : p), { at: shown, from: 0, to: length - shown, gap: true }], under = (a, b) => base.forEach(p => put(p, Math.max(a, p.at), Math.min(b, end(p)), p.at >= a - near && !p.gap && out.length && !out.at(-1).gap && p.enter));
   let t = 0;
-  for (const o of over) {
+  for (const o of over.filter(o => !o.off)) {
     const a = Math.max(t, o.at), b = Math.min(length, end(o));
     if (b <= a) continue;
     under(t, a); put(o, a, b); t = b;
@@ -56,11 +56,12 @@ export function grades(edit) {
   const put = (start, stop, color) => { if (color && Math.min(stop, length) - start > near) out.push({ start, end: Math.min(stop, length), color }); };
   for (const p of main) { // under a picture that covers it, the colour of the clip is not seen
     let t = p.at;
-    for (const o of over) if (end(o) > t && o.at < end(p)) { put(t, o.at, p.color); t = end(o); }
-    put(t, end(p), p.color);
+    const color = p.off ? null : p.color;
+    for (const o of over) if (!o.off && end(o) > t && o.at < end(p)) { put(t, o.at, color); t = end(o); }
+    put(t, end(p), color);
   }
-  for (const o of over) put(o.at, end(o), o.color);
-  for (const l of [...adjust].sort((a, b) => a.row - b.row)) put(l.at, end(l), l.color);
+  for (const o of over) if (!o.off) put(o.at, end(o), o.color);
+  for (const l of [...adjust].sort((a, b) => a.row - b.row)) if (!l.off) put(l.at, end(l), l.color);
   return out;
 }
 /** Puts every layer in the lowest row where it covers no other one; a layer keeps its row when it can. `first`: the one that was just moved. */
@@ -121,12 +122,12 @@ export function blend(edit, i, secs, long) {
 /** What is heard: [{ start, end, media, from, loud, rise?, fall? }]. */
 export function sounds(edit) {
   const { main, over, voice, music, fx, length } = lanes(edit);
-  const of = (list, loud) => joined(list.filter(p => !p.still).map(p => ({ start: p.at, end: Math.min(length, end(p)), media: p.media, from: p.from, loud: loud ?? p.vol })));
+  const of = (list, loud) => joined(list.filter(p => !p.still && !p.off).map(p => ({ start: p.at, end: Math.min(length, end(p)), media: p.media, from: p.from, loud: loud ?? p.vol })));
   const clips = edit.mute ? [] : [...of(main.filter(p => p.media)), ...of(over)];
   const all = joints(edit), meet = all.filter(i => !seam(edit, i)), whole = i => all.includes(i) && !meet.includes(i) && music[i].blend, tune = joined(music.map((p, i) => {
     const into = meet.includes(i) && Math.min(p.blend || 0, len(p)), on = meet.includes(i + 1) && Math.min(music[i + 1].blend || 0, len(music[i + 1]));
     const stop = Math.min(length, end(p) + (on || 0)), rise = into || !whole(i) && p.rise, fall = on ? stop - end(p) : !whole(i + 1) && p.fall;
-    return { start: p.at, end: stop, media: p.media, from: p.from, loud: p.vol, ...(rise > 0 && { rise }), ...(fall > 0 && { fall }) };
+    return { start: p.at, end: stop, media: p.media, from: p.from, loud: p.off ? 0 : p.vol, ...(rise > 0 && { rise }), ...(fall > 0 && { fall }) };
   }));
   const swishes = shots(edit).flatMap(({ start, enter }) => { // every transition brings its own
     const { sound, at } = KINDS[enter?.kind] || {};
@@ -443,6 +444,10 @@ export function landing(edit, t, long) {
   const { main, shown } = lanes(edit), edges = [...main.filter((p, k) => !main[k - 1]?.gap).map(p => p.at), shown], edge = edges.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a);
   const open = !!edit.free && Math.abs(edge - t) >= SHORT && !main.some(p => !p.gap && p.at < t + long - near && end(p) > t + near);
   return { at: open ? t : edge, open };
+}
+/** Turns layers off, neither seen nor heard in the preview and in the export, or on again. */
+export function hide(edit, list, off) {
+  for (const { lane, i } of list) if (off) edit[lane][i].off = true; else delete edit[lane][i].off;
 }
 /**
  * Moves a picture between the main track and the one above it, to start at t. Returns the piece; null, with nothing changed, when the

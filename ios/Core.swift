@@ -16,7 +16,7 @@ import WebKit
     let stage = Stage()
     unowned let page: Page
     private var picked: CheckedContinuation<PHPickerResult?, Never>?
-    private var opened: CheckedContinuation<URL?, Never>?
+    private var opened: CheckedContinuation<[URL], Never>?
     private var screens: [Screen] = [], job: Task<Void, Error>?, search: Task<[Double], Error>?, chase: Task<Track.Path, Error>?, fetch: Fetch?
 
     init(_ page: Page) {
@@ -44,7 +44,7 @@ import WebKit
         func file() throws -> URL { try Shelf.place(need(a.path)) }
         switch what {
         // files
-        case "pick": return try await a.kind == "file" ? browse() : pick(video: a.kind == "video")
+        case "pick": return try await a.kind == "sound" ? sounds() : a.kind == "file" ? browse() : pick(video: a.kind == "video")
         case "append": // a file of the page, piece by piece
             let path = a.path ?? Shelf.fresh(Shelf.ending(a.name ?? "", type: a.type ?? "")), url = try Shelf.place(path)
             guard path.hasPrefix("tmp/"), let data = Data(base64Encoded: try need(a.data)) else { throw Trouble("Không nhận được file.") }
@@ -191,16 +191,43 @@ import WebKit
         return try await pick(video: true)
         #else
         let sheet = UIDocumentPickerViewController(forOpeningContentTypes: [.movie], asCopy: true)
-        sheet.delegate = self
-        opened?.resume(returning: nil)
-        guard let url = await withCheckedContinuation({ (c: CheckedContinuation<URL?, Never>) in opened = c; page.present(sheet, animated: true) }) else { return "null" }
+        guard let url = await choose(sheet).first else { return "null" }
         let ending = Shelf.ending(url.lastPathComponent), path = Shelf.fresh(ending)
         try FileManager.default.moveItem(at: url, to: Shelf.place(path))
         return try json(Shelf.held(path, name: url.lastPathComponent, type: ending == "mov" ? "video/quicktime" : "video/mp4"))
         #endif
     }
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { opened?.resume(returning: urls.first); opened = nil }
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { opened?.resume(returning: nil); opened = nil }
+    private func choose(_ sheet: UIDocumentPickerViewController) async -> [URL] {
+        sheet.delegate = self
+        opened?.resume(returning: [])
+        return await withCheckedContinuation { c in opened = c; page.present(sheet, animated: true) }
+    }
+    /// Music and effects, chosen in Files. They stay in the app: a long file read into the page stops the phone for minutes.
+    /// Of a video only the sound is taken.
+    private func sounds() async throws -> String {
+        #if PROBE
+        let urls = [Bundle.main.url(forResource: "sample", withExtension: "mp4")!]
+        #else
+        let sheet = UIDocumentPickerViewController(forOpeningContentTypes: [.audio, .movie], asCopy: true)
+        sheet.allowsMultipleSelection = true
+        let urls = await choose(sheet)
+        #endif
+        var found: [Held] = []
+        for url in urls {
+            let asset = AVURLAsset(url: url), video = try await !asset.loadTracks(withMediaType: .video).isEmpty
+            let ending = video ? "m4a" : Shelf.ending(url.lastPathComponent), path = Shelf.fresh(ending), to = try Shelf.place(path)
+            if video {
+                guard let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else { throw Trouble("Video không có âm thanh.") }
+                export.outputURL = to; export.outputFileType = .m4a
+                await export.export()
+                if export.status != .completed { throw Trouble("Không lấy được âm thanh của \(url.lastPathComponent).") }
+            } else { try FileManager.default.copyItem(at: url, to: to) }
+            found.append(try Shelf.held(path, name: url.lastPathComponent, type: UTType(filenameExtension: ending)?.preferredMIMEType ?? "audio/mp4"))
+        }
+        return try json(found)
+    }
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { opened?.resume(returning: urls); opened = nil }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { opened?.resume(returning: []); opened = nil }
     private func copy(_ item: NSItemProvider, _ type: UTType) async throws -> (path: String, name: String) {
         try await withCheckedThrowingContinuation { done in
             _ = item.loadFileRepresentation(forTypeIdentifier: type.identifier) { url, error in
@@ -223,7 +250,7 @@ import WebKit
 final class Post: NSObject, WKURLSchemeHandler {
     static let scheme = "capnhanh", service = "https://cap-nhanh.khangdayn3.workers.dev"
     private var running: [ObjectIdentifier: URLSessionDataTask] = [:]
-    private let types = ["html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json", "png": "image/png", "jpg": "image/jpeg", "wav": "audio/wav", "woff": "font/woff", "woff2": "font/woff2", "ttf": "font/ttf", "txt": "text/plain"]
+    private let types = ["html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json", "m4a": "audio/mp4", "mp3": "audio/mpeg", "png": "image/png", "jpg": "image/jpeg", "wav": "audio/wav", "woff": "font/woff", "woff2": "font/woff2", "ttf": "font/ttf", "txt": "text/plain"]
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url else { return task.didFailWithError(URLError(.badURL)) }

@@ -45,6 +45,11 @@ globalThis.walk = async (say, shot, reload) => {
   const loud = $('#loud-voice'); loud.value = 150; for (const e of ['input', 'change']) loud.dispatchEvent(new Event(e)); await nap(600);
   $('[data-tab=style]').click(); await nap(300); $('#sfx').click(); await nap(1500);
   $('[data-tab=cut]').click(); await nap(800); say(pieces() + ' ' + $('#total').textContent); await go(13); await shot('photo');
+  if (globalThis.webkit?.messageHandlers?.core) { // a sound from the phone: in the test build the sample video, of which only the sound is taken
+    $('#add-music').click(); await nap(400); $('#add-sound').click();
+    await till('the sound', () => !$('#add-sound').disabled);
+    say('sound added: ' + ($('#shelf b')?.textContent || 'NO') + ' ' + $('#sound-note').textContent); await shot('sounds'); $('#sounds').close(); await nap(300);
+  }
   await tints(say, shot, go, nap);
   // a keyframe and back again, then the other shapes and the screen without bars
   const total = $('#total').textContent, dots = () => document.querySelectorAll('.diamond').length;

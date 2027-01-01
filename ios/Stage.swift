@@ -4,6 +4,7 @@ import Combine
 import UIKit
 
 final class Stage: UIView {
+    static let gray = UIColor(red: 34 / 255, green: 35 / 255, blue: 38 / 255, alpha: 1) // --bg of the page
     private final class Glass: UIView { override class var layerClass: AnyClass { AVPlayerLayer.self } }
     private let glass = Glass(), last = UIImageView(), player = AVPlayer()
     private var turn = 0, going = false, aim: Double?, aiming = false, watch: Set<AnyCancellable> = []
@@ -13,7 +14,7 @@ final class Stage: UIView {
     init() {
         super.init(frame: .zero)
         Matte.ready = { [weak self] in DispatchQueue.main.async { self?.redraw() } }
-        backgroundColor = .black
+        backgroundColor = Stage.gray
         isUserInteractionEnabled = false
         last.contentMode = .scaleAspectFit
         for v in [last, glass] { v.frame = bounds; v.autoresizingMask = [.flexibleWidth, .flexibleHeight]; addSubview(v) }

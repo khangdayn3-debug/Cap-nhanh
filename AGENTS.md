@@ -24,7 +24,10 @@ Dễ nhầm:
 - Chỉnh màu chỉ có trong app iPhone, trình duyệt ẩn nút này. Muốn xem bảng màu trong trình duyệt thì gọi `document.querySelector('#grade-tool').click()`.
 - Chiều cao tính từ trên xuống ở trang, từ dưới lên trong Core Image.
 - Giao diện: biến thiết kế (màu, cỡ, thời gian chuyển động) ở `:root` trong `style.css`. Nút dưới cùng hiện theo `data-on` (`tools()` trong `main.js`). Có animation mới thì phải tắt được bằng `prefers-reduced-motion`.
-- Nhập video không tự tạo phụ đề: người dùng bấm Phụ đề → Tạo phụ đề (bảng `#speech`, chọn ngôn ngữ và model ở đó). Công cụ cắt chỉ có khi một đoạn được chọn; glow, halation… nằm trong Bộ lọc → Điều chỉnh.
+- Nhập video không tự tạo phụ đề: người dùng bấm Phụ đề → Tạo phụ đề (bảng `#speech`, chọn ngôn ngữ và model ở đó). Công cụ cắt chỉ có khi một đoạn được chọn; glow, halation… nằm trong nút Điều chỉnh (cạnh nút Cắt).
+- Timeline có hai khung cuộn lồng nhau: `#strip` chỉ cuộn ngang, `.lanes` chỉ cuộn dọc. Gộp làm một thì vuốt chéo sẽ làm timeline nảy.
+- Layer bị ẩn mang `off: true`; `shots`, `sounds`, `grades` trong `timeline.js` bỏ qua nó.
+- Nền xám của trang (`--bg`) phải trùng `Stage.gray` trong `ios/Stage.swift`.
 - Thuộc tính `data-tab` dành cho nút đổi bảng của trình dựng, đừng dùng cho thứ khác.
 - `refences/` là video mẫu của người dùng, không commit.
 - Khung hình chính chỉ cho phóng to (`keys` trên đoạn chính). `T.ramp` trong `timeline.js` và `pinnedZoom` trong `ios/Look.swift` phải tính giống nhau.

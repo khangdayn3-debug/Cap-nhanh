@@ -467,3 +467,16 @@ console.log('keyframes ok');
   assert.deepEqual(gradePlan(edit).spans[0].window.points, lineArea(open), 'the phone gets the outline, not the few points');
   console.log('drawn masks ok');
 }
+{
+  const T = await import('../timeline.js'), edit = T.fresh(10);
+  T.addLayer(edit, 0, 10, { bright: 20 });
+  edit.over.push({ media: 'b', at: 2, from: 0, to: 3, vol: 1, color: { bright: 5 } });
+  const all = [{ lane: 'over', i: 0 }, { lane: 'adjust', i: 0 }];
+  T.hide(edit, all, true);
+  assert.deepEqual([T.shots(edit).map(s => s.media), T.grades(edit), T.sounds(edit).map(s => s.media)], [[undefined], [], [undefined]], 'a hidden layer is neither seen nor heard');
+  T.hide(edit, all, false);
+  assert.equal(T.shots(edit).length, 3);
+  T.hide(edit, [{ lane: 'main', i: 0 }], true);
+  assert.deepEqual([T.shots(edit).filter(s => s.gap).length, T.sounds(edit).map(s => s.media), T.untouched(edit, 10)], [2, ['b'], false], 'a hidden clip is black and silent');
+  console.log('hidden layers ok');
+}

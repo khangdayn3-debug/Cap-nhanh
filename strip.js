@@ -3,9 +3,10 @@
 import { lanes, reach, space, trim, move, slot, reorder, landing, joints, cuts, edges, snap, keyTimes } from './timeline.js';
 import { haptic } from './lib/core.js';
 
-const TILE = 40, WAVE = { main: '#3fd6ab', voice: '#a7f3e4', music: '#e3d3ff', fx: '#bfe4ff' }, HIGH = { cues: 30, over: 44, main: 56, voice: 34, music: 34, fx: 30, adjust: 28 }, GAP = 6;
+const TILE = 40, WAVE = { main: '#3fd6ab', voice: '#a7f3e4', music: '#e3d3ff', fx: '#bfe4ff' }, HIGH = { cues: 32, over: 46, main: 60, voice: 36, music: 36, fx: 32, adjust: 30 }, GAP = 10, RULER = 24;
 const ROWS = ['main', 'over', 'voice', 'music', 'cues', 'fx', 'adjust']; // from the top
-const SIGNS = { // what a row holds, shown beside its start
+const SIGNS = { // what a row holds, shown beside its start; `off` while all of it is hidden
+  off: '<path d="M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c6.5 0 10 6 10 6a17 17 0 0 1-3 3.6M6.6 7.4C3.6 9.2 2 12 2 12s3.5 6 10 6a10 10 0 0 0 4-.8"/>',
   over: '<rect x="3" y="3" width="18" height="18" rx="3"/><rect x="11" y="11" width="7" height="7" rx="1.5"/>', cues: '<path d="M5 7V5h14v2M12 5v14M9 19h6"/>', voice: '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/>',
   music: '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>', fx: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/>', adjust: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/>'
 };
@@ -32,9 +33,13 @@ export function peaksOf(samples, rate) {
  * `cross(i)` that the mark between piece i of the main track and the one before it was tapped, `crossed()` tells which one is open;
  * `addSound()` and `addCues()` that the empty track of sounds or of captions was tapped; `climb(sel, t)` moves a picture to the other row, to start at t.
  */
-export function makeStrip(box, player, { state, change, chosen, cue, addSound, addCues, climb, cross, crossed, setCover }) {
+export function makeStrip(box, player, { state, change, chosen, cue, addSound, addCues, climb, cross, crossed, setCover, hideRow }) {
   const rail = box.firstElementChild, make = (tag, className, text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
   let scale = 62, sels = [], many = false, count = 0, dragged = false; // pixels per second; chosen { lane, i }, captions under 'cues'; whether taps add up; captions there were
+  const scroller = make('div', 'lanes'), body = scroller.appendChild(make('div', 'body'));
+  /** Where the row of clips stands, for the button beside it. */
+  function beside() { box.parentElement.style.setProperty('--main', RULER + GAP - scroller.scrollTop + 'px'); box.parentElement.classList.toggle('deep', scroller.scrollTop > 16); }
+  scroller.onscroll = beside;
   const at = (lane, i) => sels.findIndex(s => s.lane === lane && s.i === i);
   const pieces = () => sels.filter(s => s.lane !== 'cues');
   const secs = t => t.toFixed(1).replace('.', ',') + ' giây';
@@ -129,6 +134,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
     const about = w => [!pic && name, p.color && pic && 'màu', (on || p.media && pic) && secs(w)].filter(Boolean).join(' · '), label = make('small', '', about(p.to - p.from));
     el.append(label);
     el.classList.toggle('quiet', heard && !!state().edit.mute);
+    el.classList.toggle('off', !!p.off);
     el.onclick = () => dragged || tap(sel);
     if (!on) return [el];
     const { edit } = state(), slide = (list, d, y = 0) => { for (const q of list) q.style.translate = `${d * scale}px ${y}px`; };
@@ -138,7 +144,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
       el.classList.toggle('far', far(y));
       if (lane !== 'over' || !far(y)) return land.remove();
       land.style.cssText = `left:${landing(edit, p.at + d, p.to - p.from).at * scale - 3}px;top:${base}px;height:${HIGH.main}px`;
-      if (!land.isConnected) rail.append(land);
+      if (!land.isConnected) body.append(land);
     };
     if (lane !== 'main' || edit.free) {
       el.classList.add('loose');
@@ -192,10 +198,12 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
     el.onclick = () => dragged || setCover();
     return el;
   }
-  function sign(lane, top) {
-    const el = make('i', 'lane');
-    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SIGNS[lane]}</svg>`;
+  function sign(lane, top, off) { // beside every other row: its layers off and on
+    const el = make('button', 'lane');
+    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${off ? SIGNS.off : SIGNS[lane]}</svg>`;
     el.style.cssText = `top:${top}px;height:${HIGH[lane]}px`;
+    el.ariaLabel = off ? 'Hiện cả hàng' : 'Ẩn cả hàng'; el.ariaPressed = String(off);
+    el.onclick = () => dragged || hideRow(lane);
     return el;
   }
 
@@ -222,7 +230,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
     }));
   }
 
-  let base = 24; // the top of the main row
+  let base = GAP; // the top of the main row
   /** An empty track that says what can go on it. */
   function blank(text, lane, top, length, act) {
     const add = make('button', 'none');
@@ -230,6 +238,13 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
     add.style.cssText = `left:0;width:${Math.max(180, length * scale)}px;top:${top}px;height:${HIGH[lane]}px`;
     add.onclick = () => dragged || act();
     return add;
+  }
+  /** Leaves in `parent` just these, moving as few as it can. */
+  function fill(parent, list) {
+    const stay = new Set(list);
+    for (const el of [...parent.children]) if (!stay.has(el)) el.remove();
+    let place = parent.firstChild;
+    for (const el of list) if (el === place) place = el.nextSibling; else parent.insertBefore(el, place);
   }
   function draw() {
     if (!seen()) return;
@@ -239,16 +254,18 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
     count = cues.length;
     if (left.length < sels.length) { sels = left; chosen(); }
     rail.style.cssText = `margin-left:${half}px;width:${length * scale + half}px`;
+    scroller.style.cssText = `left:${-half}px;width:${length * scale + half * 2}px`;
+    const ruler = [];
     const step = [1, 2, 5, 10, 30, 60, 300].find(s => s * scale >= 56) || 600;
     for (let t = 0; t <= length; t += step) {
-      out.push(same(['tick', t, scale], () => {
+      ruler.push(same(['tick', t, scale], () => {
         const mark = make('span', 'tick', `${two(Math.floor(t / 60))}:${two(t % 60)}`);
         mark.style.left = t * scale + 'px';
         return mark;
       }));
-      if (t + step / 2 <= length) out.push(same(['dot', t, scale], () => { const dot = make('span', 'tick', '·'); dot.style.left = (t + step / 2) * scale + 'px'; return dot; }));
+      if (t + step / 2 <= length) ruler.push(same(['dot', t, scale], () => { const dot = make('span', 'tick', '·'); dot.style.left = (t + step / 2) * scale + 'px'; return dot; }));
     }
-    let top = 24;
+    let top = GAP;
     diamonds = [];
     for (const lane of ROWS) {
       const y0 = top;
@@ -268,12 +285,12 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
       } else {
         if (lane === 'music' && !all.music.length) out.push(blank('+ Thêm âm thanh', lane, top, length, addSound));
         else if (lane === 'voice' && !edit.voice || !all[lane].length) continue;
-        if (lane === 'main') { base = top; box.parentElement.style.setProperty('--main', top + 'px'); }
+        if (lane === 'main') base = top;
         all[lane].forEach((p, i) => {
           if (p.gap) return;
           const file = lane === 'adjust' ? null : files(p.media), y = y0 + (lane === 'adjust' ? p.row * (HIGH.adjust + GAP) : 0), now = () => piece(lane, p, i, y, file);
           if (at(lane, i) >= 0) out.push(...now());
-          else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, !!p.color, y, base, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
+          else out.push(same(['piece', lane, i, p.at, p.from, p.to, p.media, p.still, !!p.color, !!p.off, y, base, scale, file?.name, tag(file?.thumbs), tag(file?.peaks), !!edit.voice, edit.mute, lane === 'music' && [length, p.rise, p.fall, p.blend, joints(edit), all.music[i + 1]?.blend].join()], () => now()[0]));
         });
       }
       if (lane === 'main') {
@@ -290,15 +307,17 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
           diamonds.push([el, t]);
           out.push(el);
         }
-      } else out.push(sign(lane, top));
+      } else {
+        const held = lane === 'cues' ? cues.map(c => c.words[0]) : all[lane];
+        out.push(sign(lane, top, !!held.length && held.every(p => p.off)));
+      }
       top += (HIGH[lane] + GAP) * (lane === 'adjust' ? Math.max(...all.adjust.map(p => p.row)) + 1 : 1);
     }
-    rail.style.height = top + 'px';
+    body.style.cssText = `margin-left:${half}px;height:${top}px`;
     kept = next; next = new Map();
-    const stay = new Set(out);
-    for (const el of [...rail.children]) if (!stay.has(el)) el.remove();
-    let place = rail.firstChild;
-    for (const el of out) if (el === place) place = el.nextSibling; else rail.insertBefore(el, place);
+    fill(body, out);
+    fill(rail, [...ruler, scroller]);
+    beside();
     follow();
   }
   /** Chooses one piece, a list of them, or nothing. */
@@ -311,7 +330,7 @@ export function makeStrip(box, player, { state, change, chosen, cue, addSound, a
   const light = () => { for (const [el, t] of diamonds) { const on = String(Math.abs(player.time - t) < 0.1); if (el.ariaPressed !== on) el.ariaPressed = on; } };
   /** Keeps the moment being shown under the line. */
   function follow() { if (!seen()) return; obey(); light(); const x = player.time * scale; if (Math.abs(here() - x) > 1) { box.scrollLeft = x; known = here(); } }
-  const here = () => Math.max(0, box.scrollLeft); // Safari goes below zero when it bounces
+  const here = () => Math.max(0, Math.min(box.scrollWidth - box.clientWidth, box.scrollLeft)); // Safari goes past both ends when it bounces: writing back there would jolt it
   let known = 0; // where the strip was last: anywhere else, a finger has moved it, though the event may still be on its way
   let away = true; // a strip that was hidden comes back at its beginning; no finger did that
   function seen() {

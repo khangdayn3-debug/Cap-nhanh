@@ -383,7 +383,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     const path = (list, close) => { list.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...to(p))); if (close) ctx.closePath(); };
     ctx.beginPath(); path(lineArea(w), true);
     if (w.out) ctx.rect(0, 0, W, H);
-    ctx.fillStyle = 'rgb(255 212 0 / .16)'; ctx.fill('evenodd');
+    ctx.fillStyle = 'rgb(90 162 255 / .2)'; ctx.fill('evenodd');
     const line = traced(w.points, w.closed, w.curve);
     for (const [paint, wide] of [['rgb(0 0 0 / .55)', 4], ['#fff', 2]]) { ctx.strokeStyle = paint; ctx.lineWidth = wide * px; ctx.beginPath(); path(line, w.closed); ctx.stroke(); }
     const soft = w.soft / 100 * 0.12 / size;
@@ -391,18 +391,18 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     w.points.forEach((p, i) => {
       const [a, b] = to(p), big = i === node;
       ctx.beginPath(); ctx.arc(a, b, (big ? 10 : 7) * px, 0, 2 * Math.PI);
-      ctx.fillStyle = big ? '#ffd400' : '#fff'; ctx.fill(); ctx.lineWidth = 2 * px; ctx.strokeStyle = big ? '#fff' : '#ffd400'; ctx.stroke();
+      ctx.fillStyle = big ? '#5aa2ff' : '#fff'; ctx.fill(); ctx.lineWidth = 2 * px; ctx.strokeStyle = big ? '#fff' : '#5aa2ff'; ctx.stroke();
     });
   }
   /** Draws the edge of the window over the picture. */
   function outline(ctx) {
     const set = !box.hidden && masking() && color().window, w = set && windowAt(set, time()), { width: W, height: H } = ctx.canvas;
-    if (stroke) { ctx.save(); ctx.lineWidth = W / 130; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#ffd400'; ctx.beginPath(); stroke.forEach(([a, b]) => ctx.lineTo(a * W, b * H)); ctx.stroke(); ctx.restore(); }
+    if (stroke) { ctx.save(); ctx.lineWidth = W / 130; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#5aa2ff'; ctx.beginPath(); stroke.forEach(([a, b]) => ctx.lineTo(a * W, b * H)); ctx.stroke(); ctx.restore(); }
     if (!w || sketching) return;
     if (w.shape === 'line') { ctx.save(); outlineLine(ctx, set); ctx.restore(); return; }
     ctx.save();
     ctx.translate(w.x * W, w.y * H); ctx.rotate(w.turn * Math.PI / 180);
-    for (const [paint, wide] of [['rgb(0 0 0 / .5)', 5], ['#ffd400', 2]]) {
+    for (const [paint, wide] of [['rgb(0 0 0 / .5)', 5], ['#5aa2ff', 2]]) {
       ctx.strokeStyle = paint; ctx.lineWidth = W / 400 * wide; ctx.beginPath();
       if (w.shape === 'round') ctx.ellipse(0, 0, w.w / 200 * W, w.h / 200 * H, 0, 0, 2 * Math.PI); else { ctx.moveTo(-2 * W, 0); ctx.lineTo(2 * W, 0); ctx.moveTo(0, 0); ctx.lineTo(0, w.soft / 100 * H); }
       ctx.stroke();

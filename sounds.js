@@ -3,6 +3,7 @@ import * as store from './lib/store.js';
 import { probe, extractAudio, RATE } from './lib/media.js';
 import { peaksOf } from './strip.js';
 import { KIT } from './kit.js';
+import { Held } from './lib/core.js';
 
 const SHELF = 'presets'; // a store this app had no use for: adding one means a new database version, which waits for ever while an older tab is open
 const shelf = new Map(); // id: { id, kind: 'music' | 'fx', name, type, duration, peaks, at, blob }
@@ -30,7 +31,8 @@ export async function importSounds(files, kind) {
   for (const file of files) {
     try {
       const { duration } = await probe(file), samples = await extractAudio(file);
-      const s = { id: `${kind}:${file.name}:${file.size}`, kind, name: file.name, type: file.type, duration, peaks: peaksOf(samples, RATE), at: Date.now(), blob: file };
+      const blob = file instanceof Held ? new Blob([await file.blob()], { type: file.type }) : file; // the library keeps its own copy
+      const s = { id: `${kind}:${file.name}:${file.size}`, kind, name: file.name, type: file.type, duration, peaks: peaksOf(samples, RATE), at: Date.now(), blob };
       shelf.set(s.id, s);
       await store.put(SHELF, s.id, s).catch(() => notes.push(`Máy không đủ chỗ để lưu ${file.name}, chỉ dùng được lần này.`));
     } catch { notes.push(`${file.name} không phải file âm thanh dùng được.`); }

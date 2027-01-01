@@ -21,7 +21,7 @@ import * as T from './timeline.js';
 import { makeGrade, gradePlan } from './grade.js';
 import * as presets from './presets.js';
 import { makePlayer } from './player.js';
-import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn } from './film.js';
+import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn, pickSounds } from './film.js';
 import { native, named, Held, call, on as notice, haptic } from './lib/core.js';
 import { KINDS, drawPicture } from './transitions.js';
 import { makeStrip, peaksOf, PEAKS } from './strip.js';
@@ -243,8 +243,8 @@ function draw() {
     ctx.lineWidth = overlay.width / 240; ctx.strokeStyle = '#fff';
     ctx.strokeRect(b.left - pad, b.top - pad, b.right - b.left + 2 * pad, b.bottom - b.top + 2 * pad);
   }
-  if (carry?.middle) { ctx.fillStyle = '#ffd400'; ctx.fillRect(overlay.width / 2 - 1, 0, 2, overlay.height); }
-  ctx.lineWidth = overlay.width / 180; ctx.strokeStyle = '#ffd400';
+  if (carry?.middle) { ctx.fillStyle = '#5aa2ff'; ctx.fillRect(overlay.width / 2 - 1, 0, 2, overlay.height); }
+  ctx.lineWidth = overlay.width / 180; ctx.strokeStyle = '#5aa2ff';
   for (const h of hits) if (picked.has(h.word)) ctx.strokeRect(h.x, h.y, h.w, h.h);
   if (player.paused) grade?.outline(ctx);
   put($('#undo'), 'disabled', !past.length || !!job);
@@ -301,7 +301,8 @@ $('#seek').oninput = e => player.seek(e.target.value * player.length);
 let grade = null; // the panel of colours
 const strip = makeStrip($('#strip'), player, {
   state: () => ({ edit, cues, length: player.length, cover: project?.thumb, files: media => ({ ...(media ? bellOf(media) || project.media[media] : { duration: info.duration, peaks: project.peaks }), thumbs: thumbs.get(media) }) }),
-  change, addSound: () => shelve('music'), addCues: () => $('#make-cues').click(), cross: openCross, crossed: () => $('#cross').hidden ? null : joint,
+  change, addSound: () => shelve('music'), addCues: () => $('#make-cues').click(), cross: openCross,
+  hideRow: lane => hideThem(lane === 'cues' ? [] : edit[lane].map((p, i) => ({ lane, i })), lane === 'cues' ? cues : []), crossed: () => $('#cross').hidden ? null : joint,
   climb(sel, t) {
     const speaks = sel.lane === 'main' && !edit.main[sel.i].media && !edit.voice, next = change(edit => T.climb(edit, sel, t));
     strip.choose(next ?? sel);
@@ -363,15 +364,6 @@ function wearPreset(name) {
     done();
   }, 'Đã áp dụng preset nhưng không thêm được nhạc: ');
 }
-/** Cuts at the line and throws away what is left of it, or right of it. */
-function shear(left) {
-  const at = player.time, sel = strip.sel;
-  strip.choose(null);
-  const done = change(edit => { const next = T.cut(edit, at, sel); return next && T.remove(edit, left ? { lane: next.lane, i: next.i - 1 } : next); });
-  if (!done) advise('Đặt vạch trắng vào giữa một đoạn rồi bấm lại.'); else haptic('heavy');
-}
-$('#trim-left').onclick = () => shear(true);
-$('#trim-right').onclick = () => shear(false);
 $('#copy').onclick = () => {
   const { sel } = strip;
   if (!sel) return;
@@ -399,6 +391,7 @@ function tools() {
   name('#many', many ? `Đã chọn ${pieces.length + list.length}` : 'Chọn nhiều');
   name('#stack', LAYOUTS[nextLayout()].name);
   name('#hide-cues', chosen.length && chosen.every(isOff) ? 'Hiện chữ' : 'Ẩn chữ');
+  name('#hide', pieces.length && allOff(pieces, chosen) ? 'Hiện' : 'Ẩn');
 }
 document.querySelectorAll('[data-group]').forEach(b => { b.onclick = () => {
   haptic('select');
@@ -416,6 +409,15 @@ $('#many').onclick = () => {
 };
 $('#all-cues').onclick = () => { if (!cues.length) return advise('Chưa có caption nào.'); strip.many = true; strip.choose([...strip.pieces, ...cues.map((c, i) => ({ lane: 'cues', i }))]); };
 $('#hide-cues').onclick = () => { const list = chosenCues(); mute(list, !list.every(isOff)); };
+const allOff = (pieces, list) => pieces.every(s => edit[s.lane][s.i]?.off) && list.every(isOff);
+/** Layers and captions off, or on again when all of them are off. */
+function hideThem(pieces, list) {
+  const off = !allOff(pieces, list);
+  if (list.length) mute(list, off);
+  if (pieces.length) change(edit => T.hide(edit, pieces, off));
+  haptic('select'); strip.draw(); tools();
+}
+$('#hide').onclick = () => hideThem(strip.pieces, chosenCues());
 $('#stack').onclick = () => { const { single, upright } = LAYOUTS[nextLayout()]; for (const w of chosenCues().flatMap(c => c.words)) Object.assign(w, { single, upright, nl: undefined }); save(); };
 $('#home-cues').onclick = () => { for (const w of chosenCues().flatMap(c => c.words)) w.dx = w.dy = w.zoom = undefined; save(); };
 $('#ink-cues').onclick = () => { player.pause(); aimInk('picked'); for (const w of chosenCues().flatMap(c => c.words)) picked.add(w); draw(); };
@@ -531,7 +533,10 @@ $('#zoom-done').onclick = () => openZoom(false);
 const stops = () => [...T.edges(edit), ...T.keyTimes(edit), player.length].sort((a, b) => a - b);
 $('#prev').onclick = () => { leave(); until = Infinity; player.seek(stops().findLast(t => t < player.time - 0.05) ?? 0); haptic('select'); };
 $('#next').onclick = () => { leave(); until = Infinity; player.seek(stops().find(t => t > player.time + 0.05) ?? player.length); haptic('select'); };
-$('#full').onclick = () => { const on = $('#editor').classList.toggle('full'); $('#full').ariaPressed = String(on); };
+/** What TikTok lays over a video, drawn over the full screen, so that words and faces can be kept clear of it. */
+const zones = () => { $('#safe').hidden = !$('#editor').classList.contains('full') || $('#zones').ariaPressed !== 'true'; };
+$('#full').onclick = () => { const on = $('#editor').classList.toggle('full'); $('#full').ariaPressed = String(on); zones(); };
+$('#zones').onclick = () => { $('#zones').ariaPressed = String($('#zones').ariaPressed !== 'true'); haptic('select'); zones(); };
 $('#help').onclick = () => { player.pause(); ask('#guide'); };
 
 /* Transitions: where two clips of the main track meet. */
@@ -640,8 +645,8 @@ $('#fade').onclick = $('#fades-done').onclick = () => {
   const on = $('#fades').hidden;
   $('#fades').hidden = !on; $('#tools').hidden = on;
   dialFades();
-  const box = $('#strip'), row = $('.piece.music');
-  box.scrollTop = on && row ? row.offsetTop + row.offsetHeight + 6 - box.clientHeight : 0; // the panel leaves little room: the music has to be seen
+  const box = $('#strip .lanes'), row = $('.piece.music');
+  if (box) box.scrollTop = on && row ? row.offsetTop + row.offsetHeight + 6 - box.clientHeight : 0; // the panel leaves little room: the music has to be seen
 };
 
 /** Keeps a file with the project under a new name. Nothing waits for the phone to store it. */
@@ -839,16 +844,21 @@ $('#add-music').onclick = () => shelve('music');
 $('#add-fx').onclick = () => shelve('fx');
 document.querySelectorAll('#kinds button').forEach(b => { b.onclick = () => shelve(b.dataset.kind); });
 $('#sounds').onclose = hush;
-$('#add-sound').onclick = () => $('#sound-file').click();
-$('#sound-file').onchange = async e => {
-  const files = [...e.target.files], to = kind;
-  e.target.value = '';
-  if (!files.length) return;
-  $('#add-sound').disabled = true; $('#add-sound').textContent = 'Đang thêm…'; $('#sound-note').textContent = '';
-  const note = await importSounds(files, to);
-  $('#add-sound').disabled = false; $('#add-sound').textContent = 'Thêm từ máy';
+/** Adds what `choose` gives to the group on show. In the iPhone app the files are chosen there and never pass through the page. */
+async function addSounds(choose) {
+  const to = kind, busy = on => { $('#add-sound').disabled = on; $('#add-sound').textContent = on ? 'Đang thêm…' : 'Thêm từ máy'; };
+  let note = '';
+  busy(true); $('#sound-note').textContent = '';
+  try { note = await importSounds(await choose(), to); } catch (e) { note = 'Không thêm được: ' + e.message; }
+  busy(false);
   listSounds();
   $('#sound-note').textContent = note;
+}
+$('#add-sound').onclick = () => native ? addSounds(pickSounds) : $('#sound-file').click();
+$('#sound-file').onchange = e => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (files.length) addSounds(async () => files);
 };
 loadSounds().catch(() => {}); // storage blocked: the library starts empty
 
@@ -1356,7 +1366,7 @@ async function open(f, saved, replace) {
 /** Every panel and the full screen closed, so that the next project starts with its timeline. */
 function closePanels() {
   grade.close();
-  $('#editor').classList.remove('full'); $('#full').ariaPressed = 'false';
+  $('#editor').classList.remove('full'); $('#full').ariaPressed = 'false'; zones();
   $('#zoom').hidden = $('#volume').hidden = $('#fades').hidden = $('#cross').hidden = true;
   $('#tools').hidden = false;
   for (const tab of ['cut', 'style', 'text']) $('#tab-' + tab).hidden = tab !== 'cut';

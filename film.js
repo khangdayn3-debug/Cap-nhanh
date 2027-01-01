@@ -115,5 +115,6 @@ export async function shoot({ edit, fileOf, size, moves, keys, grade, cues, look
   } catch (e) { if (signal.aborted) return null; throw e; } finally { signal.removeEventListener('abort', stop); }
 }
 export const pick = async kind => held(await call('pick', { kind }));
+export const pickSounds = async () => (await call('pick', { kind: 'sound' })).map(held);
 export const keep = file => call('save', { path: file.path });
 export const share = file => call('share', { path: file.path });
