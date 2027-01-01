@@ -26,7 +26,7 @@ struct Grade: Decodable {
         let part: String?, window: Window?, key: String?, show: Bool? // where it applies
         let ground: [Double]?, log: Develop? // the colour in place of the background; how log is developed, for the whole picture
     }
-    struct Window: Decodable { let shape: String; let x, y, w, h, turn, soft: Double; let out: Bool?; let path: Path? }
+    struct Window: Decodable { let shape: String; let x, y, w, h, turn, soft: Double; let out: Bool?; let path: Path?; let points: [[Double]]? }
     struct Path: Decodable { let start, step: Double; let at: [Double]; let points: [[Double]] } // [x, y, size] of the window over time; `at`: where it was when this was found
     struct Develop: Decodable { let mode: String?; let ev, warm, green, bite: Double? }
     let side: Int
@@ -243,6 +243,18 @@ final class Painter {
         if let person = someone() { place = place.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: person]) }
         return mixed(image, even, 0.85 * k).applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: image, kCIInputMaskImageKey: place]).cropped(to: full)
     }
+    /// The outline of a window drawn with the finger (lineArea() of color.js), white inside. Filled small and scaled up: its edge is soft anyway.
+    private func drawn(_ points: [[Double]], at: (x: Double, y: Double, size: Double), soft: Double) -> CIImage {
+        let black = CIImage(color: .black).cropped(to: full), small = 4.0, wide = Int(W / small), high = Int(H / small)
+        guard points.count > 2, let sheet = CGContext(data: nil, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return black }
+        sheet.setFillColor(gray: 1, alpha: 1)
+        sheet.addLines(between: points.map { CGPoint(x: (at.x + $0[0] * at.size) * Double(wide), y: (1 - at.y - $0[1] * at.size) * Double(high)) })
+        sheet.closePath()
+        sheet.fillPath(using: .evenOdd)
+        guard let image = sheet.makeImage() else { return black }
+        return CIImage(cgImage: image, options: [.colorSpace: NSNull()]).clampedToExtent().applyingGaussianBlur(sigma: max(0.7, soft * 0.12 * H / small))
+            .transformed(by: CGAffineTransform(scaleX: W / Double(wide), y: H / Double(high))).cropped(to: full)
+    }
     /// The window as a mask, where it is at t.
     private func shape(_ w: Grade.Window, _ t: Double) -> CIImage {
         var at = (x: w.x, y: w.y, size: 1.0)
@@ -252,7 +264,9 @@ final class Painter {
             at = (between(0) + w.x - p.at[0], between(1) + w.y - p.at[1], between(2))
         }
         let out: CIImage, turn = w.turn * .pi / 180, x = at.x * W, y = H - at.y * H
-        if w.shape == "round" {
+        if w.shape == "line" {
+            out = drawn(w.points ?? [], at: at, soft: w.soft)
+        } else if w.shape == "round" {
             let f = CIFilter.radialGradient()
             f.center = .zero; f.radius0 = Float(1000 * (1 - w.soft * 0.98)); f.radius1 = 1010
             f.color0 = .white; f.color1 = .black

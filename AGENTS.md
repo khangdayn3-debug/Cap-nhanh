@@ -13,6 +13,8 @@ App là một trang web (JavaScript thuần + Vite, không framework) chạy tro
 - `timeline.js`: dữ liệu dựng (đoạn, lớp, nhạc), thuần dữ liệu. `strip.js`: timeline trên màn hình.
 - `captions.js`, `story.js`: vẽ phụ đề. `prompt.js`, `gemini.js`, `ios/Brain.swift`: chia câu, chọn từ nhấn.
 - Xuất (`ios/Film.swift` `write`): HEVC 10-bit, đúng cỡ video vào tới 4K (`fullSize` trong `main.js`), bitrate do `dense` tính; hỏng thì dùng cách có sẵn của iOS (`simply`). Preview vẫn 1080. Chất lượng được đo ở cuối `paint.log` (so với file gốc, dB).
+- Mask đường vẽ (`window.shape: 'line'`): trang giữ vài điểm quanh tâm, `lineArea` trong `color.js` dựng đường bao rồi `ios/Look.swift` chỉ việc tô. Thao tác chạm nằm trong `grade.js`.
+- Thanh trượt trong các bảng được tô từ số 0 bằng `lit()` trong `main.js`.
 - `color.js`: toán màu. `grade.js`: bảng Chỉnh màu và kế hoạch màu gửi sang Swift. `presets.js`: preset. `like.js`: tạo LUT theo ảnh mẫu (so khung hình đang dừng, chưa chỉnh màu, với ảnh).
 - `film.js`: gửi kế hoạch cho app iPhone. `player.js`, `render.js`: xem trước và xuất video trong trình duyệt.
 - `ios/Film.swift`: AVFoundation, xem trước và xuất. `ios/Look.swift`: vẽ từng khung hình bằng Core Image. `ios/Log.swift`: Apple Log và HLG. `ios/Matte.swift`: tách người. `ios/Track.swift`: bám theo vật. `ios/Stage.swift`: khung xem trước.

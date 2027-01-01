@@ -442,3 +442,28 @@ console.log('colour and layers ok');
   assert.ok(T.dropKey(e, 2) && T.dropKey(e, 2) === false);
 }
 console.log('keyframes ok');
+
+// ---- a mask drawn with the finger ----
+{
+  const { thin, drawn, traced, lineArea, offLine } = await import('../color.js');
+  const tall = 16 / 9, stroke = [...Array(41)].map((_, i) => [0.1 + i * 0.02, 0.6 + 0.08 * Math.sin(i / 40 * Math.PI)]);
+  const few = thin(stroke, tall);
+  assert.ok(few.length > 2 && few.length <= 10 && few[0] === stroke[0] && few.at(-1) === stroke.at(-1), 'a stroke becomes a few points, its ends kept');
+  assert.equal(thin([[0, 0.5], [0.5, 0.5], [1, 0.5]], tall).length, 3, 'a straight stroke keeps a point to bend it by');
+  assert.equal(drawn([[0.5, 0.5], [0.52, 0.5]], tall), null, 'a touch is not a line');
+  const open = drawn(stroke, tall), ring = drawn([...Array(37)].map((_, i) => [0.5 + 0.2 * Math.cos(i * 10 * Math.PI / 180), 0.5 + 0.1 * Math.sin(i * 10 * Math.PI / 180)]), tall);
+  assert.deepEqual([open.closed, ring.closed], [false, true]);
+  const inside = (area, [x, y]) => area.reduce((odd, [ax, ay], i) => { const [bx, by] = area.at(i - 1); return ay > y !== by > y && x < ax + (y - ay) / (by - ay) * (bx - ax) ? !odd : odd; }, false);
+  const area = lineArea(open).map(([a, b]) => [a + open.x, b + open.y]);
+  assert.deepEqual([[0.5, 0.9], [0.02, 0.9], [0.5, 0.3]].map(p => inside(area, p)), [true, true, false], 'an open line takes what is below it, out to the edges');
+  const round = lineArea(ring).map(([a, b]) => [a + ring.x, b + ring.y]);
+  assert.deepEqual([[0.5, 0.5], [0.05, 0.9]].map(p => inside(round, p)), [true, false], 'a closed one takes what is inside');
+  const upright = lineArea({ points: [[0, -0.4], [0, 0.4]] });
+  assert.deepEqual([[0.3, 0], [-0.3, 0]].map(p => inside(upright, p)), [true, false], 'right of an upright line');
+  assert.deepEqual(traced([[0, 0], [1, 1]], false, true, 2).at(-1), [1, 1]);
+  assert.ok(offLine([0.5, 0.6], [0, 0.5], [1, 0.5], tall) - 0.1 * tall < 1e-9);
+  const { gradePlan } = await import('../grade.js'), { fresh, addLayer } = await import('../timeline.js'), edit = fresh(10);
+  addLayer(edit, 0, 10, { bright: 20, window: { shape: 'line', w: 60, h: 40, turn: 0, soft: 10, ...open } });
+  assert.deepEqual(gradePlan(edit).spans[0].window.points, lineArea(open), 'the phone gets the outline, not the few points');
+  console.log('drawn masks ok');
+}

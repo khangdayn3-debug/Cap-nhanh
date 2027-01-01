@@ -78,7 +78,15 @@ const tints = async (say, shot, go, nap) => {
   const all = [['goc', () => {}], ['glow', () => put('glow', 100)], ['halation', () => put('halation', 100)], ['suong', () => put('mist', 100)], ['da', () => put('skin', 100)], ['vien', () => put('fringe', 100)], ['tuoi', () => put('vibrance', 100)],
     ['nen den trang', async () => { open('part'); await chip('Chỉ nền'); await put('satur', -100); await put('bright', -50); }], ['nen nhoe', async () => { open('part'); await chip('Chỉ nền'); await put('blur', 60); }],
     ['nguoi', async () => { open('part'); await chip('Chỉ người'); await chip('Xem vùng được chỉnh'); }], ['tron', async () => { open('window'); await chip('Tròn'); await chip('Chỉnh bên ngoài'); await put('bright', -80); }],
-    ['dai', async () => { open('window'); await chip('Dải chuyển'); await put('temp', -100); await put('bright', -60); }], ['hut', async () => { open('key'); await chip('Hút màu'); await touch(0.35, 0.8); say('picked ' + $('.swatch')?.style.background); await put('satur', -100); }]];
+    ['dai', async () => { open('window'); await chip('Dải chuyển'); await put('temp', -100); await put('bright', -60); }], ['hut', async () => { open('key'); await chip('Hút màu'); await touch(0.35, 0.8); for (let i = 0; i < 50 && !$('.swatch'); i++) await nap(200); say('picked ' + $('.swatch')?.style.background); await put('satur', -100); }],
+    ['duong', async () => { // a line drawn across the picture, then one of its points dragged
+      open('window'); await chip('Đường vẽ');
+      $('#frame').setPointerCapture = () => {}; // a made-up finger cannot be captured
+      const swipe = async points => { const r = $('#frame').getBoundingClientRect(); for (const [i, [x, y]] of [...points, points.at(-1)].entries()) { $('#overlay').dispatchEvent(new PointerEvent(!i ? 'pointerdown' : i === points.length ? 'pointerup' : 'pointermove', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(30); } };
+      await swipe([[0.05, 0.65], [0.3, 0.55], [0.5, 0.52], [0.7, 0.55], [0.95, 0.65]]); await put('bright', -80);
+      open('window'); await swipe([[0.5, 0.52], [0.5, 0.45], [0.5, 0.4]]); await chip('Cong'); await nap(300); await shot('mask');
+      say(`drawn mask: ${$('#grade-extra .hint')?.textContent.startsWith('Kéo điểm') ? 'a line' : 'NOTHING'}`); await chip('Đảo vùng'); await chip('Đảo vùng');
+    }]];
   const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 2130 }), ctx = c.getContext('2d');
   for (const [i, [name, act]] of all.entries()) {
     try { $('#grade-reset').click(); await nap(150); await act(); await nap(900); } catch (e) { say(`tint ${name}: ${e.message}`); }

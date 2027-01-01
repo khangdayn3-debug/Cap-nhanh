@@ -8,7 +8,7 @@ export const CONTROLS = [
   ['bright', 'Độ sáng', -100, 100], ['contrast', 'Tương phản', -100, 100], ['satur', 'Độ bão hoà', -100, 100], ['vibrance', 'Độ tươi màu', -100, 100],
   ['log', 'Delog'],
   ['glow', 'Glow', 0, 100], ['halation', 'Halation', 0, 100], ['mist', 'Sương mịn', 0, 100], ['skin', 'Mịn da', 0, 100], ['blur', 'Làm nhoè', 0, 100],
-  ['part', 'Người / nền'], ['window', 'Vùng chỉnh'], ['key', 'Hút màu'], ['glare', 'Độ chói', -100, 100],
+  ['part', 'Người / nền'], ['window', 'Mask'], ['key', 'Hút màu'], ['glare', 'Độ chói', -100, 100],
   ['sharpen', 'Làm sắc nét', 0, 100], ['clarity', 'Độ rõ nét', 0, 100], ['hsl', 'HSL'], ['curve', 'Đồ thị'], ['highlight', 'Điểm nhấn', -100, 100],
   ['shadow', 'Vùng tối', -100, 100], ['white', 'Vùng sáng nhất', -100, 100], ['black', 'Vùng tối nhất', -100, 100], ['temp', 'Nhiệt độ màu', -100, 100],
   ['tint', 'Tông màu', -100, 100], ['fade', 'Làm mờ', 0, 100], ['vignette', 'Viền mờ dần', 0, 100], ['grain', 'Hạt', 0, 100],
@@ -35,6 +35,57 @@ export const placed = a => ({ ...Object.fromEntries(PLACED.filter(k => a[k]).map
 /** What the table is made of. */
 export const inTable = a => Object.fromEntries(Object.entries(a).filter(([k]) => ['lut', 'strength', 'hsl', 'curve'].includes(k) || CONTROLS.some(([c, , min]) => c === k && min !== undefined) && !PLACED.includes(k)));
 export const limited = a => !!(a?.part || a?.window || a?.key);
+
+/* A window drawn with the finger: { shape: 'line', x, y, points: [[dx, dy]] around (x, y) in parts of the frame, closed, curve }.
+   An open line takes everything below it (right of an upright one); one that ends where it began takes what is inside. */
+const apart = ([ax, ay], [bx, by], tall) => Math.hypot(bx - ax, (by - ay) * tall);
+/** From p to the nearest point of the stretch a–b, in parts of the frame's width. `tall`: its height over its width. */
+export function offLine(p, a, b, tall) {
+  const dx = b[0] - a[0], dy = (b[1] - a[1]) * tall, t = clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * tall * dy) / (dx * dx + dy * dy || 1));
+  return Math.hypot(a[0] + dx * t - p[0], (a[1] - p[1]) * tall + dy * t);
+}
+/** A stroke thinned to the few points that give it its shape: at least three, so that even a straight one can be bent. */
+export function thin(stroke, tall, most = 10) {
+  const keep = (from, to, slack) => {
+    let far = 0, at = 0;
+    for (let i = from + 1; i < to; i++) { const d = offLine(stroke[i], stroke[from], stroke[to], tall); if (d > far) { far = d; at = i; } }
+    return far > slack ? [...keep(from, at, slack), stroke[at], ...keep(at, to, slack)] : [];
+  };
+  let out, slack = 0.012;
+  do { out = [stroke[0], ...keep(0, stroke.length - 1, slack), stroke.at(-1)]; slack *= 1.4; } while (out.length > most);
+  if (out.length === 2) out.splice(1, 0, [(out[0][0] + out[1][0]) / 2, (out[0][1] + out[1][1]) / 2]);
+  return out;
+}
+/** The window a stroke of the finger makes, or null when it is too short to mean one. */
+export function drawn(stroke, tall) {
+  const long = stroke.slice(1).reduce((sum, p, i) => sum + apart(stroke[i], p, tall), 0);
+  if (long < 0.12) return null;
+  const closed = long > 0.4 && apart(stroke[0], stroke.at(-1), tall) < Math.min(0.14, long / 5);
+  let points = thin(stroke, tall);
+  if (closed && points.length > 3 && apart(points[0], points.at(-1), tall) < 0.14) points = points.slice(0, -1);
+  const mid = k => (Math.min(...points.map(p => p[k])) + Math.max(...points.map(p => p[k]))) / 2, x = mid(0), y = mid(1);
+  return { x, y, closed, points: points.map(p => [p[0] - x, p[1] - y]) };
+}
+/** The line through the points, `steps` to each stretch; a curve passes through all of them (Catmull-Rom). */
+export function traced(points, closed, curve, steps = 12) {
+  const n = points.length, at = i => points[closed ? (i + n) % n : Math.max(0, Math.min(n - 1, i))], out = [];
+  for (let i = 0; i < (closed ? n : n - 1); i++) for (let k = 0; k < steps; k++) {
+    const t = k / steps, [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    out.push([0, 1].map(j => curve ? b[j] + 0.5 * t * (c[j] - a[j] + t * (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j] + t * (3 * b[j] - a[j] - 3 * c[j] + d[j]))) : b[j] + (c[j] - b[j]) * t));
+  }
+  if (!closed) out.push(points[n - 1]);
+  return out;
+}
+/** The outline of the chosen side, around the centre of the window: what Swift fills, and what the preview tints. */
+export function lineArea({ points, closed, curve }) {
+  const line = traced(points, closed, curve);
+  if (closed) return line;
+  const a = points[0], b = points.at(-1), far = 4, long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / long, uy = (b[1] - a[1]) / long;
+  let nx = -uy, ny = ux; // across the line: downwards, or to the right when it stands upright
+  if (Math.abs(ny) > 0.3 ? ny < 0 : nx < 0) { nx = -nx; ny = -ny; }
+  const go = (p, x, y) => [p[0] + x * far, p[1] + y * far], from = go(a, -ux, -uy), to = go(b, ux, uy); // the ends run on, past the frame
+  return [from, ...line, to, go(to, nx, ny), go(from, nx, ny)];
+}
 
 /** The window at t: one that follows something ({ path: { start, step, at, points: [[x, y, size]] } }) goes where that goes; dragged since then, it keeps the distance. */
 export function windowAt(w, t) {

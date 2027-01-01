@@ -1,5 +1,5 @@
 // The panel of colour adjustments, and the plan of colours the iPhone app paints with.
-import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour } from './color.js';
+import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour, drawn, traced, lineArea, offLine } from './color.js';
 import { likeness, colours } from './like.js';
 import { grades, addLayer, lanes } from './timeline.js';
 import { haptic } from './lib/core.js';
@@ -66,7 +66,7 @@ export function gradePlan(edit, show, quick) {
   const side = quick ? 17 : CUBE, cubes = {}, all = grades(edit), rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
   const first = all.filter(g => g.color.ground || logged(g.color)).map(({ start, end, color: { ground, log } }) => ({ start, end, ...(ground && { ground: rgb(ground) }), ...(logged({ log }) && { log: { ...log, ev: (log.ev || 0) / 100, warm: (log.warm || 0) / 100, green: (log.green || 0) / 100, bite: (log.bite || 0) / 100 } }) }));
   const spans = all.filter(g => changes(g.color) || g.color === show && limited(show)).map(({ start, end, color }) => {
-    const { part, window, key } = color, span = { start, end, ...placed(color), part, ...(window && { window: { ...window, w: window.w / 100, h: window.h / 100, soft: window.soft / 100 } }), ...(color === show && limited(color) && { show: true }) };
+    const { part, window, key } = color, span = { start, end, ...placed(color), part, ...(window && { window: { ...window, ...(window.shape === 'line' && { points: lineArea(window) }), w: window.w / 100, h: window.h / 100, soft: window.soft / 100 } }), ...(color === show && limited(color) && { show: true }) };
     const lay = (name, rule) => { cubes[name] = table(side + name, rule); return name; };
     if (key) span.key = lay('key ' + JSON.stringify(key), () => tableFor(rgb => Array(3).fill(match(rgb, key)), side));
     if (span.skin) lay('skin', () => tableFor(rgb => Array(3).fill(skin(rgb)), side));
@@ -86,6 +86,7 @@ export function gradePlan(edit, show, quick) {
 export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow }) {
   const box = $('#grade'), dial = $('#grade-value'), name = $('#grade-name'), extra = $('#grade-extra'), rail = $('#grade-controls');
   let control = 'bright', hue = 0, channel = 'all', waiting = 0, seen = false, aiming = false, copied = null, plain = false, chasing = null; // seen: the place is shown; aiming: the next tap on the picture picks a colour
+  let sketching = false, stroke = null, node = -1; // drawing a window with the finger; the stroke so far; the point of the line that is chosen
 
   /** The piece being adjusted: the chosen clip or layer, else the top layer under the line; null before the first change. */
   function target() {
@@ -112,16 +113,17 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     Object.assign(input, { type: 'range', min, max, step: 1, value });
     input.oninput = () => { out.textContent = input.value; set(c => put(c, +input.value)); };
     input.onchange = done;
-    row.append(make('span', '', label), input, out);
+    row.append(make('span', '', label), out, input);
     return row;
   }
-  function chips(list, chosen, pick) {
-    const row = make('div', 'chips');
+  /** A row of buttons; `seg`: one of them is always the chosen one. */
+  function chips(list, chosen, pick, seg) {
+    const row = make('div', seg ? 'chips seg' : 'chips');
     list.forEach(([key, text, paint]) => {
       const b = make('button', '', text);
       if (paint) { b.style.background = paint; b.classList.add('dot'); b.ariaLabel = paint; }
       b.ariaPressed = String(key === chosen);
-      b.onclick = () => { pick(key); show(); };
+      b.onclick = () => { haptic('select'); pick(key); show(); };
       row.append(b);
     });
     return row;
@@ -154,13 +156,29 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   const peek = () => { const b = chips([[true, 'Xem vùng được chỉnh']], seen, () => { seen = !seen; preview(); }); return b; };
   function windowDials(now) {
     const w = now.window, put = (k, v) => c => { c.window = { ...WINDOW, ...c.window, [k]: v }; }, dialOf = (text, k, min, max) => slider(text, w[k], min, max, (c, v) => put(k, v)(c));
-    extra.append(chips([['', 'Tắt'], ['round', 'Tròn'], ['band', 'Dải chuyển']], w?.shape || '', k => { set(k ? put('shape', k) : c => { delete c.window; }); done(); }));
+    extra.append(chips([['', 'Tắt'], ['round', 'Tròn'], ['band', 'Dải chuyển'], ['line', 'Đường vẽ']], sketching ? 'line' : w?.shape || '', k => {
+      sketching = k === 'line' && !w?.points; node = -1;
+      if (sketching) return;
+      set(k ? put('shape', k) : c => { delete c.window; }); done();
+    }, true));
+    if (sketching) return extra.append(make('p', 'hint', 'Vuốt trên hình để vẽ một đường: phần phía dưới được chỉnh. Khoanh kín một vòng thì chỉnh bên trong.'));
     if (!w) return;
-    const chase = chips([['on', chasing !== null ? `Đang bám ${Math.round(chasing * 100)}%` : w.path ? 'Bám lại' : 'Bám theo']], w.path && 'on', () => track(w)), hint = w.path ? 'Vùng đang chạy theo vật. Nếu cắt hay dời đoạn sau đó thì bấm Bám lại.' : 'Kéo trên hình để dời vùng. Đặt vùng lên mặt hoặc vật rồi bấm Bám theo.';
+    const chase = chips([['on', chasing !== null ? `Đang bám ${Math.round(chasing * 100)}%` : w.path ? 'Bám lại' : 'Bám theo']], w.path && 'on', () => track(w)), line = w.shape === 'line', hint = w.path ? 'Vùng đang chạy theo vật. Nếu cắt hay dời đoạn sau đó thì bấm Bám lại.' : line ? 'Kéo điểm để nắn đường, chạm vào đường để thêm điểm, kéo chỗ khác để dời cả vùng.' : 'Kéo trên hình để dời vùng. Đặt vùng lên mặt hoặc vật rồi bấm Bám theo.';
     chase.querySelector('button').disabled = chasing !== null;
     if (w.path && chasing === null) { const off = make('button', '', 'Đứng yên'); off.onclick = () => { set(c => { c.window = still(c.window); }); done(); }; chase.append(off); }
-    extra.append(chase, make('p', 'hint', hint), chips([[false, 'Chỉnh bên trong'], [true, 'Chỉnh bên ngoài']], !!w.out, v => { set(put('out', v)); done(); }),
+    const sides = chips([[false, 'Chỉnh bên trong'], [true, 'Chỉnh bên ngoài']], !!w.out, v => { set(put('out', v)); done(); }, true);
+    if (!line) return extra.append(chase, make('p', 'hint', hint), sides,
       ...(w.shape === 'round' ? [dialOf('Rộng', 'w', 5, 200), dialOf('Cao', 'h', 5, 200)] : []), dialOf('Xoay', 'turn', -180, 180), dialOf('Viền mềm', 'soft', 0, 100), peek());
+    const tools = chips([['again', 'Vẽ lại'], ['drop', 'Xoá điểm'], ['curve', 'Cong'], ['out', 'Đảo vùng']], null, k => {
+      if (k === 'again') { sketching = true; node = -1; redraw(); return; }
+      if (k === 'drop') { const i = node; node = -1; set(c => { c.window = { ...c.window, points: c.window.points.filter((p, n) => n !== i) }; }); }
+      else set(put(k, !w[k]));
+      done();
+    });
+    tools.children[1].disabled = !(node >= 0 && node < w.points.length && w.points.length > 2);
+    tools.children[2].ariaPressed = String(!!w.curve); tools.children[3].ariaPressed = String(!!w.out);
+    chase.append(...peek().children); // one row for both
+    extra.append(tools, dialOf('Viền mềm', 'soft', 0, 100), chase, make('p', 'hint', hint));
   }
   /** The window where it stands now, following nothing any more. */
   const still = w => { const { path, ...rest } = windowAt(w, time()); return { ...rest, w: Math.round(rest.w), h: Math.round(rest.h) }; };
@@ -177,7 +195,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   }
   function logDials(now) {
     const l = now.log || {}, put = (k, v) => c => { c.log = { ...c.log, [k]: v }; }, known = log();
-    extra.append(chips([['', 'Màu gốc'], ['on', 'Delog Rec.709']], l.mode === 'on' ? 'on' : '', k => { set(put('mode', k)); done(); }),
+    extra.append(chips([['', 'Màu gốc'], ['on', 'Delog Rec.709']], l.mode === 'on' ? 'on' : '', k => { set(put('mode', k)); done(); }, true),
       make('p', 'hint', l.mode === 'on' ? 'Đã chuyển Apple Log sang màu chuẩn. Các nút dưới chỉnh trên ánh sáng gốc nên ít gãy màu.' : known ? 'Video này là Apple Log, đang giữ đúng màu file gốc.' : 'Video này không mang nhãn Apple Log. Chỉ bật Delog khi hình xám nhạt vì quay log.'));
     if (l.mode !== 'on') return;
     extra.append(...[['Phơi sáng', 'ev'], ['Nhiệt độ', 'warm'], ['Tông màu', 'green'], ['Tương phản', 'bite']].map(([text, k]) => slider(text, l[k] || 0, -100, 100, (c, v) => put(k, v)(c))));
@@ -195,6 +213,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   function show() {
     if (box.hidden) return;
     if (control !== 'key') aiming = false;
+    if (control !== 'window') { sketching = false; node = -1; }
     redraw();
     const on = target(), now = color(), list = Object.keys(stored()), info = CONTROLS.find(c => c[0] === control);
     $('#grade-title').textContent = !on ? 'Chỉnh màu · lớp mới' : on.lane === 'adjust' ? `Lớp chỉnh màu ${on.p.row + 1}` : 'Chỉnh màu đoạn đang chọn';
@@ -202,6 +221,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     $('#bare').hidden = false; label();
     $('#grade-all').hidden = !on || on.lane === 'adjust';
     name.textContent = info[1];
+    box.dataset.control = control;
     const select = $('#lut');
     select.replaceChildren(new Option('Không dùng LUT', ''), new Option(DELOG, 'delog:'), ...list.map(n => new Option(n, n)));
     select.value = list.includes(now.lut) ? now.lut : logged(now) ? 'delog:' : '';
@@ -213,10 +233,10 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
       extra.append(chips(HUES.map(([paint], i) => [i, '', paint]), hue, i => { hue = i; }),
         ...['Màu sắc', 'Bão hoà', 'Độ sáng'].map((label, k) => slider(label, now.hsl?.[hue]?.[k] || 0, -100, 100, (c, v) => { c.hsl ??= []; c.hsl[hue] = [0, 1, 2].map(n => n === k ? v : c.hsl[hue]?.[n] || 0); })));
     }
-    if (control === 'curve') extra.append(chips([['all', 'Tổng'], ['r', 'Đỏ'], ['g', 'Lục'], ['b', 'Lam']], channel, k => { channel = k; }), graph());
+    if (control === 'curve') extra.append(chips([['all', 'Tổng'], ['r', 'Đỏ'], ['g', 'Lục'], ['b', 'Lam']], channel, k => { channel = k; }, true), graph());
     if (control === 'glow' && now.glow) extra.append(slider('Độ lan', now.glowSize ?? GLOW.size, 1, 100, (c, v) => { c.glowSize = v; }), slider('Ngưỡng sáng', now.glowFrom ?? GLOW.from, 0, 95, (c, v) => { c.glowFrom = v; }),
       chips([[undefined, '', '#fff'], ...HUES.map(([paint], i) => [i, '', paint])], now.glowHue, i => { set(c => { if (i === undefined) delete c.glowHue; else c.glowHue = i; }); done(); }));
-    if (control === 'part') extra.append(chips([['', 'Toàn hình'], ['person', 'Chỉ người'], ['back', 'Chỉ nền']], now.part || '', k => { set(c => { if (k) c.part = k; else delete c.part; }); done(); }), ...(now.part ? [peek()] : []),
+    if (control === 'part') extra.append(chips([['', 'Toàn hình'], ['person', 'Chỉ người'], ['back', 'Chỉ nền']], now.part || '', k => { set(c => { if (k) c.part = k; else delete c.part; }); done(); }, true), ...(now.part ? [peek()] : []),
       make('p', 'hint', now.ground ? 'Nền đã được xoá và thay bằng màu này.' : 'Xoá nền, thay bằng màu:'),
       chips([...(now.ground ? [['', 'Giữ nền']] : []), ...['#000000', '#ffffff', '#00b140', ...HUES.map(([paint]) => paint)].map(p => [p, '', p])], now.ground || '', k => { set(c => { if (k) c.ground = k; else delete c.ground; }); done(); }));
     if (control === 'log') logDials(now);
@@ -236,7 +256,11 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     b.dataset.control = key;
     b.innerHTML = key === 'hsl' ? '<b>HSL</b>' : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[key]}"/></svg>`;
     b.append(make('span', '', text));
-    b.onclick = () => { control = key; show(); };
+    b.onclick = () => {
+      control = key; haptic('select'); show();
+      box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); // what belongs to it fades in
+      rail.scrollTo({ left: b.offsetLeft - (rail.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });
+    };
     return b;
   }));
   $('#lut').onchange = e => { const v = e.target.value; set(c => { if (v && v !== 'delog:') { c.lut = v; return; } if (v) c.log = { ...c.log, mode: 'on' }; else if (!c.lut) delete c.log; delete c.lut; delete c.strength; }); done(); };
@@ -307,17 +331,75 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
       return;
     }
     frame.setPointerCapture(e.pointerId);
-    const w = control === 'window' && color().window, [x, y] = at(e);
+    const w = masking() && color().window, [x, y] = at(e);
+    const follow = (move, end) => { frame.onpointermove = ev => move(...at(ev)); frame.onpointerup = frame.onpointercancel = () => { frame.onpointermove = frame.onpointerup = frame.onpointercancel = null; end(); }; };
+    if (masking() && sketching) { // the finger draws the line
+      stroke = [[x, y]];
+      return follow((a, b) => { stroke.push([inside(a), inside(b)]); soon(); }, () => {
+        const shape = drawn(stroke, r.height / r.width);
+        stroke = null;
+        if (!shape) return redraw();
+        sketching = false;
+        set(c => { const { path, ...old } = c.window || {}; c.window = { ...WINDOW, ...old, shape: 'line', soft: old.soft ?? 12, ...shape }; });
+        haptic('success'); done();
+      });
+    }
+    if (w?.shape === 'line' && grab(w, [x, y], r, follow)) return;
     let moved = false, centred = '';
     const middle = v => Math.abs(v - 0.5) < 0.02 ? 0.5 : v;
     bare(true); // a finger that rests looks at the picture as it was filmed; one that moves takes the window along
-    if (w) frame.onpointermove = e => { const [a, b] = at(e); if (!moved && Math.hypot(a - x, b - y) < 0.02) return; if (!moved) { moved = true; bare(plain); } const nx = w.path ? w.x + a - x : middle(inside(w.x + a - x)), ny = w.path ? w.y + b - y : middle(inside(w.y + b - y)), on = `${nx === 0.5}${ny === 0.5}`; if (on !== centred && on.includes('true')) haptic('select'); centred = on; set(c => { c.window = { ...c.window, x: nx, y: ny }; }); redraw(); };
+    if (w) frame.onpointermove = e => { const [a, b] = at(e); if (!moved && Math.hypot(a - x, b - y) < 0.02) return; if (!moved) { moved = true; bare(plain); } const nx = w.path ? w.x + a - x : middle(inside(w.x + a - x)), ny = w.path ? w.y + b - y : middle(inside(w.y + b - y)), on = `${nx === 0.5}${ny === 0.5}`; if (on !== centred && on.includes('true')) haptic('select'); centred = on; set(c => { c.window = { ...c.window, x: nx, y: ny }; }); soon(); };
     frame.onpointerup = frame.onpointercancel = () => { frame.onpointermove = frame.onpointerup = frame.onpointercancel = null; if (moved) done(); else bare(plain); };
   }, true);
+  let due = 0;
+  const soon = () => { due ||= requestAnimationFrame(() => { due = 0; redraw(); }); };
+  /** Whether the finger and the outline are the mask's: not while the filter tab is up. */
+  const masking = () => control === 'window' && box.dataset.view === 'adjust';
+  /** Where the window stands now: its points on the frame, and the way back from there. */
+  function placedAt(w) {
+    const now = windowAt(w, time()), size = now.w / w.w;
+    return { now, size, on: ([dx, dy]) => [now.x + dx * size, now.y + dy * size], off: ([a, b]) => [(a - now.x) / size, (b - now.y) / size] };
+  }
+  /** A finger on a point of the line drags it; on the line between two, it makes a new point there. */
+  function grab(w, finger, r, follow) {
+    const { on, off } = placedAt(w), tall = r.height / r.width, near = p => Math.hypot(p[0] - finger[0], (p[1] - finger[1]) * tall) * r.width;
+    let i = w.points.map(p => near(on(p))).reduce((best, d, n, all) => d < all[best] ? n : best, 0), points = w.points;
+    if (near(on(points[i])) > 26) {
+      const steps = 12, line = traced(points, w.closed, w.curve, steps).map(on), ring = w.closed ? [...line, line[0]] : line;
+      const k = ring.findIndex((p, n) => n && offLine(finger, ring[n - 1], p, tall) * r.width < 18);
+      if (k < 0) return false;
+      i = Math.floor((k - 1) / steps) + 1;
+      points = points.toSpliced(i, 0, off(finger));
+      set(c => { c.window = { ...c.window, points }; });
+    }
+    node = i; haptic('select'); redraw();
+    let moved = points !== w.points;
+    follow((a, b) => { moved = true; points = points.with(i, off([a, b])); set(c => { c.window = { ...c.window, points }; }); soon(); }, () => { if (moved) done(); else show(); });
+    return true;
+  }
+  /** The drawn window over the picture: the chosen side tinted, the line, its points, and how far the soft edge reaches. */
+  function outlineLine(ctx, w) {
+    const { now, size, on } = placedAt(w), { width: W, height: H } = ctx.canvas, px = W / (ctx.canvas.clientWidth || W), to = p => { const [a, b] = on(p); return [a * W, b * H]; };
+    const path = (list, close) => { list.forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...to(p))); if (close) ctx.closePath(); };
+    ctx.beginPath(); path(lineArea(w), true);
+    if (w.out) ctx.rect(0, 0, W, H);
+    ctx.fillStyle = 'rgb(255 212 0 / .16)'; ctx.fill('evenodd');
+    const line = traced(w.points, w.closed, w.curve);
+    for (const [paint, wide] of [['rgb(0 0 0 / .55)', 4], ['#fff', 2]]) { ctx.strokeStyle = paint; ctx.lineWidth = wide * px; ctx.beginPath(); path(line, w.closed); ctx.stroke(); }
+    const soft = w.soft / 100 * 0.12 / size;
+    if (soft) { ctx.setLineDash([4 * px, 6 * px]); ctx.lineWidth = px; for (const s of [-soft, soft]) { ctx.beginPath(); path(line.map(([a, b]) => [a, b + s]), w.closed); ctx.stroke(); } ctx.setLineDash([]); }
+    w.points.forEach((p, i) => {
+      const [a, b] = to(p), big = i === node;
+      ctx.beginPath(); ctx.arc(a, b, (big ? 10 : 7) * px, 0, 2 * Math.PI);
+      ctx.fillStyle = big ? '#ffd400' : '#fff'; ctx.fill(); ctx.lineWidth = 2 * px; ctx.strokeStyle = big ? '#fff' : '#ffd400'; ctx.stroke();
+    });
+  }
   /** Draws the edge of the window over the picture. */
   function outline(ctx) {
-    const set = !box.hidden && control === 'window' && color().window, w = set && windowAt(set, time()), { width: W, height: H } = ctx.canvas;
-    if (!w) return;
+    const set = !box.hidden && masking() && color().window, w = set && windowAt(set, time()), { width: W, height: H } = ctx.canvas;
+    if (stroke) { ctx.save(); ctx.lineWidth = W / 130; ctx.lineCap = ctx.lineJoin = 'round'; ctx.strokeStyle = '#ffd400'; ctx.beginPath(); stroke.forEach(([a, b]) => ctx.lineTo(a * W, b * H)); ctx.stroke(); ctx.restore(); }
+    if (!w || sketching) return;
+    if (w.shape === 'line') { ctx.save(); outlineLine(ctx, set); ctx.restore(); return; }
     ctx.save();
     ctx.translate(w.x * W, w.y * H); ctx.rotate(w.turn * Math.PI / 180);
     for (const [paint, wide] of [['rgb(0 0 0 / .5)', 5], ['#ffd400', 2]]) {
@@ -341,13 +423,23 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     if (plain && box.hidden) { plain = false; label(); } // the colours were just put back
     $('#bare').hidden = box.hidden && !(document.documentElement.classList.contains('native') && edit() && grades(edit()).some(g => changes(g.color)));
   }
-  const open = on => { box.hidden = !on; $('#tools').hidden = on; aiming = false; tell(''); if (plain) see(false); compare(); if (seen) { seen = false; preview(); } show(); redraw(); };
+  const open = on => { box.hidden = !on; $('#tools').hidden = on; aiming = sketching = false; node = -1; stroke = null; tell(''); if (plain) see(false); compare(); if (seen) { seen = false; preview(); } show(); redraw(); };
   document.querySelectorAll('[data-grade]').forEach(b => { b.onclick = () => {
     box.dataset.view = b.dataset.grade; box.scrollTop = 0;
     document.querySelectorAll('[data-grade]').forEach(x => { x.ariaPressed = String(x === b); });
-    haptic('select');
+    haptic('select'); redraw();
   }; });
   $('#grade-tool').onclick = () => open(box.hidden);
   $('#grade-done').onclick = () => open(false);
+  // the panel can also be put away by pulling its top down
+  const bar = box.querySelector('.bar');
+  bar.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    const from = e.clientY;
+    let far = 0;
+    bar.setPointerCapture(e.pointerId);
+    bar.onpointermove = e => { far = Math.max(0, e.clientY - from); box.style.translate = `0 ${far}px`; };
+    bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = bar.onpointerup = bar.onpointercancel = null; box.style.translate = ''; if (far > 70) { haptic(); open(false); } };
+  });
   return { show, outline, compare, shown: () => seen ? color() : null, close: () => { if (!box.hidden) open(false); } };
 }

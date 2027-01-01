@@ -1716,6 +1716,16 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
 
 // A finger that rests on a button shows it pressed; Safari wants to be listened to for that.
 addEventListener('touchstart', () => {}, { passive: true });
+// The sliders of the panels are rulers, lit from their zero to where they stand.
+function lit(s) {
+  const at = v => Math.max(0, Math.min(1, (v - s.min) / (s.max - s.min || 1))), now = at(s.value), zero = at(0);
+  s.style.setProperty('--a', Math.min(now, zero) * 100 + '%'); s.style.setProperty('--b', Math.max(now, zero) * 100 + '%'); s.style.setProperty('--z', zero * 100 + '%');
+}
+const panels = '#grade, #volume, #fades, #cross, #zoom';
+const relight = () => document.querySelectorAll(panels).forEach(p => { if (!p.hidden) p.querySelectorAll('input[type=range]').forEach(lit); });
+addEventListener('input', e => { if (e.target.type === 'range' && e.target.closest(panels)) lit(e.target); }, true);
+new MutationObserver(relight).observe($('#dock'), { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+
 // A slider that comes to its middle or to an end is felt.
 const felt = new WeakMap();
 addEventListener('input', e => {
