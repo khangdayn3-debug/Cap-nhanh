@@ -299,11 +299,8 @@ function filmedAt(t) {
   const list = T.shots(edit), s = list.find(s => t >= s.start && t < s.end) || list.findLast(s => !s.gap && Math.abs(s.end - t) < 0.1), of = s?.media ? project.media[s.media] : info;
   return !s || s.gap ? null : { kind: of?.kind || (of?.log ? 'log' : 'plain'), still: !!s.still, mixed: [info, ...Object.values(project.media || {})].some(f => f?.log) };
 }
-/** The picture on show with its colours, as large as a chat needs. */
-async function showing() {
-  if (!player.paused) { player.pause(); await new Promise(r => setTimeout(r, 400)); }
-  return player.frame?.() ?? null;
-}
+/** The picture on show with its colours, as large as a chat needs: { t, url }, or null. */
+async function showing() { player.pause(); return player.frame?.() ?? null; }
 /** Sends the colours to the iPhone app; the film stays as it is. */
 function recolor(quick) { if (native) player.grade(gradePlan(edit, grade?.shown(), quick, kinds(), grade?.watching())); grade?.compare(); }
 $('#play').onclick = () => { until = Infinity; player.paused ? player.play() : player.pause(); };

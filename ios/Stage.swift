@@ -7,7 +7,7 @@ final class Stage: UIView {
     static let gray = UIColor(red: 34 / 255, green: 35 / 255, blue: 38 / 255, alpha: 1) // --bg of the page
     private final class Glass: UIView { override class var layerClass: AnyClass { AVPlayerLayer.self } }
     private let glass = Glass(), last = UIImageView(), player = AVPlayer()
-    private var turn = 0, going = false, aim: Double?, aiming = false, watch: Set<AnyCancellable> = []
+    private var turn = 0, loading = false, going = false, aim: Double?, aiming = false, watch: Set<AnyCancellable> = []
     /// Tells the page: ("tick", seconds) while playing, ("stopped", seconds) when it ended or iOS stopped it.
     var tell: (String, Double) -> Void = { _, _ in }
 
@@ -53,8 +53,9 @@ final class Stage: UIView {
 
     /// Takes over an edit and shows it at t. Returns false when a later one took its place meanwhile.
     func load(_ plan: Plan, at t: Double, play: Bool) async throws -> Bool {
-        turn += 1
+        turn += 1; loading = true
         let mine = turn
+        defer { if mine == turn { loading = false } }
         func step(_ name: String) {
             #if PROBE
             note("load \(mine) at \(t) play \(play): \(name)")
@@ -117,8 +118,10 @@ final class Stage: UIView {
             aiming = false
         }
     }
-    func clear() { turn += 1; painter = nil; colors = nil; keys = nil; going = false; player.pause(); player.replaceCurrentItem(with: nil); last.image = nil; Compositor.shown = nil; Source.forget() }
+    func clear() { turn += 1; loading = false; painter = nil; colors = nil; keys = nil; going = false; player.pause(); player.replaceCurrentItem(with: nil); last.image = nil; Compositor.shown = nil; Source.forget() }
 
+    /// Whether the picture of t, in its latest colours, is the one on show.
+    func settled(at t: Double) -> Bool { !loading && !aiming && abs(Compositor.moment - t) < 0.1 }
     /// The picture on show, without the page's captions.
     /// `plain`: before the adjustments and without captions.
     func grab(width: CGFloat, plain: Bool = false, exact: Bool = false) -> String? {
