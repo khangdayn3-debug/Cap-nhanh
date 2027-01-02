@@ -1,5 +1,7 @@
 // The panel of colour adjustments, and the plan of colours the iPhone app paints with.
-import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour, drawn, traced, lineArea, offLine, developed, cubeText, plainName } from './color.js';
+import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour, drawn, traced, lineArea, offLine, developed, cubeText, plainName, boxArea } from './color.js';
+import { lively, nearby, graded, gradedNear, shown } from './engine.js';
+import { makePro } from './pro.js';
 import { likeness, colours } from './like.js';
 import { grades, addLayer, lanes, gradeTarget } from './timeline.js';
 import { haptic } from './lib/core.js';
@@ -59,37 +61,66 @@ function table(key, make) {
 /**
  * { side, cubes: { key: base64 of floats }, spans: [{ start, end, cube?, sharpen?, glow? …, part?, window?, key? }] }; a key is a table that is white where it applies.
  * A span with `ground` or `log` stands before all others: that is done to the picture as it was filmed.
+ * `lights`: what is done to the light before that (engine.js), with a table for each kind of file: `pro` from its values to its values, `near` the three of gradedNear(), `quiet` against noise, `shown` the way to the screen in place of the usual one.
  * `quick`: with coarser tables, for as long as a dial is moving.
  * `show`: the adjustments whose place is to be shown instead: what they leave alone turns grey.
  */
-export function gradePlan(edit, show, quick) {
+export function gradePlan(edit, show, quick, kinds = ['plain'], watch = '') {
   const side = quick ? 17 : CUBE, cubes = {}, all = grades(edit), rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
   const first = all.filter(g => g.color.ground || logged(g.color)).map(({ start, end, color: { ground, log } }) => ({ start, end, ...(ground && { ground: rgb(ground) }), ...(logged({ log }) && { log: { ...log, ev: (log.ev || 0) / 100, warm: (log.warm || 0) / 100, green: (log.green || 0) / 100, bite: (log.bite || 0) / 100 } }) }));
-  const spans = all.filter(g => changes(g.color) || g.color === show && limited(show)).map(({ start, end, color }) => {
-    const { part, window, key } = color, span = { start, end, ...(color.lut && lutOf(color.lut) && { raw: true }), ...placed(color), part, ...(window && { window: { ...window, ...(window.shape === 'line' && { points: lineArea(window) }), w: window.w / 100, h: window.h / 100, soft: window.soft / 100 } }), ...(color === show && limited(color) && { show: true }) };
-    const lay = (name, rule) => { cubes[name] = table(side + name, rule); return name; };
-    if (key) span.key = lay('key ' + JSON.stringify(key), () => tableFor(rgb => Array(3).fill(match(rgb, key)), side));
-    if (span.skin) lay('skin', () => tableFor(rgb => Array(3).fill(skin(rgb)), side));
+  const bare = ({ pro, space, ...rest }) => rest, lay = (name, rule) => { cubes[name] = table(side + name, rule); return name; }, ruled = (name, rule) => lay(name, () => tableFor(rule, side));
+  const where = color => {
+    const { part, window, key } = color, set = w => ({ ...w, ...areaOf(w), w: w.w / 100, h: w.h / 100, soft: w.soft / 100, ...(w.also && { also: w.also.map(set) }) });
+    return { part, ...(window && { window: set(window) }), ...(color.cover !== undefined && limited(color) && { cover: color.cover / 100 }), ...(key && { key: ruled('key ' + JSON.stringify(key), rgb => Array(3).fill(match(rgb, key))) }) };
+  };
+  const spans = all.filter(g => changes(bare(g.color)) || g.color === show && limited(show)).map(({ start, end, color }) => {
+    const span = { start, end, ...(color.lut && lutOf(color.lut) && { raw: true }), ...placed(color), ...where(color), ...(color === show && limited(color) && { show: true }) };
+    if (span.skin) ruled('skin', rgb => Array(3).fill(skin(rgb)));
     if (tinted(color) && (!color.lut || lutOf(color.lut) || tinted({ ...color, lut: undefined }))) { const rest = inTable(color); span.cube = lay(JSON.stringify(rest), () => cube(rest, lutOf(rest.lut), side)); }
     return span;
   });
-  return { side, cubes, spans: [...first, ...spans] };
+  const lights = all.flatMap(({ start, end, color: { pro, space, ...color } }) => {
+    const out = [], each = f => Object.fromEntries(kinds.map(k => [k, f(k)]));
+    if (lively(pro) || pro?.nl || pro?.nc) {
+      const { nl, nc, ...p } = pro, name = JSON.stringify(p), near = nearby(p);
+      out.push({ start, end, ...where(color), ...((nl || nc) && { quiet: [(nl || 0) / 100, (nc || 0) / 100] }),
+        ...(near && { amount: p.near / 100, near: each(k => gradedNear(p, k).map((rule, i) => ruled(`near${i} ${k} ${name}`, rule))) }), ...(lively(p) && !near && { pro: each(k => ruled(`pro ${k} ${name}`, graded(p, k))) }) });
+    }
+    if (space?.in || space?.tone) { const log = dialsAt(all, start); out.push({ start, end, shown: each(k => ruled(`shown ${k} ${JSON.stringify([space, log])}`, shown(space, k, log))) }); }
+    return out;
+  });
+  if (WATCH[watch]) spans.push({ start: 0, end: 1e9, cube: ruled('watch ' + watch, WATCH[watch]) });
+  return { side, cubes, spans: [...first, ...spans], ...(lights.length && { lights }) };
 }
+/** The outline of a window that is filled as one; the phone draws the others by itself. */
+const areaOf = w => w.shape === 'line' ? { points: lineArea(w) } : w.shape === 'box' ? { shape: 'line', points: boxArea(w) } : {};
+/** The dials of Delog at t, all layers together, -1 to 1. */
+function dialsAt(all, t) {
+  const sum = { ev: 0, warm: 0, green: 0, bite: 0 };
+  for (const { start, end, color } of all) if (logged(color) && t >= start && t < end) for (const k in sum) sum[k] += (color.log[k] || 0) / 100;
+  return sum;
+}
+const grey = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+/** Shown over the picture while one works, never exported: what is burnt out or drowned, and how bright every place is. */
+const FALSE = [[0.02, [0.45, 0, 0.6]], [0.1, [0, 0.2, 0.9]], [0.38, null], [0.44, [0.1, 0.75, 0.2]], [0.52, null], [0.6, [1, 0.55, 0.65]], [0.85, null], [0.97, [1, 0.9, 0.1]], [2, [1, 0.1, 0.1]]];
+export const WATCH = { clip: c => c.some(v => v >= 0.992) ? [1, 0.1, 0.1] : c.every(v => v <= 0.012) ? [0.1, 0.3, 1] : Array(3).fill(grey(c)), heat: c => { const y = grey(c); return FALSE.find(([to]) => y < to)[1] || [y, y, y]; } };
 
 /** Everything a table can hold of what the picture goes through at t: { rule: rgb => rgb on the colours as filmed, left: names of what it cannot hold }. In the order of Painter.frame() in ios/Look.swift. `log`: the video is a log recording. */
 export function wholeLook(edit, t, log) {
-  const on = grades(edit).filter(g => t >= g.start && t < g.end).map(g => g.color), left = new Set(), dials = { ev: 0, warm: 0, green: 0, bite: 0 }, name = k => CONTROLS.find(c => c[0] === k)[1];
-  for (const c of on.filter(logged)) for (const k of Object.keys(dials)) dials[k] += (c.log[k] || 0) / 100;
-  const code = on.some(logged) ? 'log' : log && !on.some(c => c.lut && lutOf(c.lut)) ? 'wide' : 'plain', steps = [];
+  const all = grades(edit), on = all.filter(g => t >= g.start && t < g.end).map(g => g.color), left = new Set(), dials = dialsAt(all, t), name = k => CONTROLS.find(c => c[0] === k)[1];
+  const code = on.some(logged) ? 'log' : log && !on.some(c => c.lut && lutOf(c.lut)) ? 'wide' : 'plain', steps = [], file = code === 'log' || log ? 'log' : 'plain', lit = [], space = on.find(c => c.space?.in || c.space?.tone)?.space;
   for (const c of on) {
     if (c.ground) left.add('Xoá nền');
     if ((c.window || c.part) && changes({ ...c, ground: undefined, log: undefined })) { left.add(c.window ? 'Mask' : 'Tách người'); continue; } // a place, which a table knows nothing of
     for (const k of Object.keys(placed(c))) if (CONTROLS.some(x => x[0] === k)) left.add(name(k));
+    if (c.pro?.nl || c.pro?.nc) left.add('Khử nhiễu');
+    if (lively(c.pro)) { if (nearby(c.pro)) left.add('Giữ chi tiết sáng tối'); if (c.key) left.add('Hút màu (phần Pro)'); else lit.push(graded(c.pro, file)); }
     if (!tinted(c)) continue;
     const own = inTable(c), lut = lutOf(c.lut);
     steps.push(c.key ? rgb => { const k = match(rgb, c.key), to = colour(rgb, own, lut); return rgb.map((v, i) => v + (to[i] - v) * k); } : rgb => colour(rgb, own, lut));
   }
-  return { rule: rgb => steps.reduce((c, step) => step(c), developed(rgb, code, dials)), left: [...left], log: code !== 'plain' || !!log, empty: !steps.length && !on.some(logged) };
+  const seen = space ? shown(space, file, dials) : rgb => developed(rgb, code, dials), held = c => c.map(v => Math.max(0, Math.min(1, v)));
+  return { rule: rgb => steps.reduce((c, step) => step(c), held(seen(lit.reduce((c, step) => held(step(c)), rgb)))), left: [...left], log: space?.in ? space.in === 'log' : file === 'log', empty: !steps.length && !lit.length && !space && !on.some(logged) };
 }
 
 /* ---------- the panel ---------- */
@@ -97,9 +128,10 @@ export function wholeLook(edit, t, log) {
  * `edit()`, `time()`, `sel()` (the chosen piece), `length()`; `preview(quick)` shows the edit as it is now; `commit()` keeps it;
  * `choose(sel)` chooses on the strip; `fail(text)`; `redraw()` draws what lies over the picture; `bare(on)` shows it without colours; `taste(x, y)` is the colour of the picture there;
  * `follow(window, from, to, told)` finds the path of what is in the window; `log()`: whether the video is a log recording;
+ * `scope(before)`: the picture on show as it is, { width, height, data }, or null;
  * `still()`: the address of the picture on show before the adjustments; `give(file)` hands a file to other apps; `title()`: the name of the video.
  */
-export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow, give, title }) {
+export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow, give, title, scope }) {
   const box = $('#grade'), dial = $('#grade-value'), name = $('#grade-name'), extra = $('#grade-extra'), rail = $('#grade-controls');
   let control = 'bright', hue = 0, channel = 'all', waiting = 0, seen = false, aiming = false, copied = null, plain = false, chasing = null; // seen: the place is shown; aiming: the next tap on the picture picks a colour
   let mode = '', starting = false; // '' whole pictures; 'window', 'person' or 'back' the panel of one of them, 'part' before it is said which; `starting`: a new mask, not drawn yet
@@ -127,9 +159,9 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   }
   const done = () => { clearTimeout(waiting); waiting = 0; commit(); show(); };
 
-  function slider(label, value, min, max, put) {
+  function slider(label, value, min, max, put, step = 1) {
     const row = make('label'), input = make('input'), out = make('output', '', value);
-    Object.assign(input, { type: 'range', min, max, step: 1, value });
+    Object.assign(input, { type: 'range', min, max, step, value });
     input.oninput = () => { out.textContent = input.value; set(c => put(c, +input.value)); };
     input.onchange = done;
     row.append(make('span', '', label), out, input);
@@ -147,6 +179,8 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     });
     return row;
   }
+  let watched = '';
+  const pro = makePro($('#pro'), { color, set, done, slider, chips, scope, watch: k => { if (k !== undefined) { watched = k; preview(); } return watched; } });
   function graph() {
     const c = make('canvas'), ctx = c.getContext('2d'), size = 160, pad = 10, ink = { all: '#fff', r: '#ff6b6b', g: '#4ade80', b: '#60a5fa' };
     c.width = c.height = size; c.ariaLabel = 'Đồ thị màu';
@@ -175,7 +209,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   const peek = () => { const b = chips([[true, 'Xem vùng được chỉnh']], seen, () => { seen = !seen; preview(); }); return b; };
   function windowDials(now) {
     const w = now.window, put = (k, v) => c => { c.window = { ...WINDOW, ...c.window, [k]: v }; }, dialOf = (text, k, min, max) => slider(text, w[k], min, max, (c, v) => put(k, v)(c));
-    extra.append(chips([['round', 'Tròn'], ['band', 'Dải chuyển'], ['line', 'Đường vẽ']], sketching ? 'line' : w?.shape, k => {
+    extra.append(chips([['round', 'Tròn'], ['box', 'Chữ nhật'], ['band', 'Dải chuyển'], ['line', 'Đường vẽ']], sketching ? 'line' : w?.shape, k => {
       sketching = k === 'line' && !w?.points; node = -1;
       if (sketching) return;
       set(put('shape', k)); done();
@@ -187,7 +221,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     if (w.path && chasing === null) { const off = make('button', '', 'Đứng yên'); off.onclick = () => { set(c => { c.window = still(c.window); }); done(); }; chase.append(off); }
     const sides = chips([[false, 'Chỉnh bên trong'], [true, 'Chỉnh bên ngoài']], !!w.out, v => { set(put('out', v)); done(); }, true);
     if (!line) return extra.append(chase, make('p', 'hint', hint), sides,
-      ...(w.shape === 'round' ? [dialOf('Rộng', 'w', 5, 200), dialOf('Cao', 'h', 5, 200)] : []), dialOf('Xoay', 'turn', -180, 180), dialOf('Viền mềm', 'soft', 0, 100), peek());
+      ...(w.shape === 'round' || w.shape === 'box' ? [dialOf('Rộng', 'w', 5, 200), dialOf('Cao', 'h', 5, 200)] : []), dialOf('Xoay', 'turn', -180, 180), dialOf('Viền mềm', 'soft', 0, 100), ...joined(now), peek());
     const tools = chips([['again', 'Vẽ lại'], ['drop', 'Xoá điểm'], ['curve', 'Cong'], ['out', 'Đảo vùng']], null, k => {
       if (k === 'again') { sketching = true; node = -1; redraw(); return; }
       if (k === 'drop') { const i = node; node = -1; set(c => { c.window = { ...c.window, points: c.window.points.filter((p, n) => n !== i) }; }); }
@@ -197,7 +231,14 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     tools.children[1].disabled = !(node >= 0 && node < w.points.length && w.points.length > 2);
     tools.children[2].ariaPressed = String(!!w.curve); tools.children[3].ariaPressed = String(!!w.out);
     chase.append(...peek().children); // one row for both
-    extra.append(tools, dialOf('Viền mềm', 'soft', 0, 100), chase, make('p', 'hint', hint));
+    extra.append(tools, dialOf('Viền mềm', 'soft', 0, 100), ...joined(now), chase, make('p', 'hint', hint));
+  }
+  /** How much of the mask is laid on, and the masks it is put together with: the one so far is set aside and a new one begun, which joins it in the chosen way. */
+  function joined(now) {
+    const w = now.window, count = w.also?.length || 0, begin = op => { const { also = [], ...one } = w; set(c => { c.window = { ...WINDOW, op, also: [...also, one] }; }); node = -1; done(); };
+    const add = chips([['add', '+ Cộng'], ['sub', '− Trừ'], ['and', 'Giao'], ['xor', 'Loại trừ']], count ? w.op : null, op => { if (count) { set(c => { c.window = { ...c.window, op }; }); done(); } else begin(op); });
+    if (count) { const more = make('button', '', '+ Vùng'), back = make('button', '', 'Bỏ vùng này'); more.onclick = () => begin('add'); back.onclick = () => { set(c => { const { also } = c.window; c.window = { ...also.at(-1), ...(also.length > 1 && { also: also.slice(0, -1) }) }; }); done(); }; add.append(more, back); }
+    return [slider('Độ đậm mask', now.cover ?? 100, 0, 100, (c, v) => { c.cover = v; if (v === 100) delete c.cover; }), make('p', 'hint', count ? `Đang ghép ${count + 1} vùng. Kiểu ghép của vùng này:` : 'Ghép thêm một vùng:'), add];
   }
   /** The window where it stands now, following nothing any more. */
   const still = w => { const { path, ...rest } = windowAt(w, time()); return { ...rest, w: Math.round(rest.w), h: Math.round(rest.h) }; };
@@ -220,6 +261,10 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     extra.append(...[['Phơi sáng', 'ev'], ['Nhiệt độ', 'warm'], ['Tông màu', 'green'], ['Tương phản', 'bite']].map(([text, k]) => slider(text, l[k] || 0, -100, 100, (c, v) => put(k, v)(c))));
   }
   function keyDials(now) {
+    const light = now.key?.light, turn = l => set(c => { c.key = { rgb: [0.5, 0.5, 0.5], ...c.key, light: l }; });
+    extra.append(chips([['', 'Theo màu'], ['light', 'Theo độ sáng']], light ? 'light' : '', k => { aiming = false; if (k && !light) turn([0, 40]); else if (!k && light) set(c => { delete c.key; }); done(); }, true));
+    if (light) return extra.append(slider('Từ độ sáng', light[0], 0, 100, (c, v) => { c.key = { ...c.key, light: [Math.min(v, c.key.light[1]), c.key.light[1]] }; }), slider('Đến độ sáng', light[1], 0, 100, (c, v) => { c.key = { ...c.key, light: [c.key.light[0], Math.max(v, c.key.light[0])] }; }),
+      slider('Viền mềm', now.key.soft ?? 40, 0, 100, (c, v) => { c.key = { ...c.key, soft: v }; }), peek());
     const pick = chips([['pick', now.key ? 'Hút lại' : 'Hút màu']], aiming && 'pick', () => { aiming = !aiming; });
     if (now.key) { const dot = make('i', 'swatch'); dot.style.background = `rgb(${now.key.rgb.map(v => Math.round(v * 255))})`; pick.prepend(dot); }
     extra.append(pick, make('p', 'hint', aiming ? 'Chạm vào màu cần chỉnh trên hình.' : now.key ? 'Mọi tinh chỉnh chỉ áp dụng cho màu này.' : 'Hút một màu trên hình để chỉ chỉnh màu đó.'));
@@ -231,6 +276,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
 
   function show() {
     if (box.hidden) return;
+    if (box.dataset.view === 'pro') pro.show();
     const on = target(), base = mode === 'window' ? 'window' : mode ? 'part' : '';
     if (mode && !on) control = base; // there is nothing to adjust until it is made
     if (control !== 'key') aiming = false;
@@ -257,6 +303,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
         ...['Màu sắc', 'Bão hoà', 'Độ sáng'].map((label, k) => slider(label, now.hsl?.[hue]?.[k] || 0, -100, 100, (c, v) => { c.hsl ??= []; c.hsl[hue] = [0, 1, 2].map(n => n === k ? v : c.hsl[hue]?.[n] || 0); })));
     }
     if (control === 'curve') extra.append(chips([['all', 'Tổng'], ['r', 'Đỏ'], ['g', 'Lục'], ['b', 'Lam']], channel, k => { channel = k; }, true), graph());
+    if (control === 'grain' && now.grain) extra.append(slider('Cỡ hạt', now.grainSize ?? 0, 0, 100, (c, v) => { c.grainSize = v; if (!v) delete c.grainSize; }));
     if (control === 'glow' && now.glow) extra.append(slider('Độ lan', now.glowSize ?? GLOW.size, 1, 100, (c, v) => { c.glowSize = v; }), slider('Ngưỡng sáng', now.glowFrom ?? GLOW.from, 0, 95, (c, v) => { c.glowFrom = v; }),
       chips([[undefined, '', '#fff'], ...HUES.map(([paint], i) => [i, '', paint])], now.glowHue, i => { set(c => { if (i === undefined) delete c.glowHue; else c.glowHue = i; }); done(); }));
     if (control === 'part') {
@@ -344,7 +391,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   let worn = '';
   const looks = () => { try { return JSON.parse(localStorage.getItem('looks')) || {}; } catch { return {}; } };
   /** The adjustments without what belongs to this one video: the way a window took through it. */
-  const portable = c => { const copy = structuredClone(c); if (copy.window) delete copy.window.path; return copy; };
+  const portable = c => { const copy = structuredClone(c); for (const w of [copy.window, ...copy.window?.also || []]) if (w) delete w.path; return copy; };
   const wear = look => { set(c => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, structuredClone(look)); }); done(); };
   $('#look').onchange = e => { worn = e.target.value; if (worn) wear(looks()[worn]); else show(); };
   $('#look-keep').onclick = () => {
@@ -444,7 +491,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     ctx.translate(w.x * W, w.y * H); ctx.rotate(w.turn * Math.PI / 180);
     for (const [paint, wide] of [['rgb(0 0 0 / .5)', 5], ['#5aa2ff', 2]]) {
       ctx.strokeStyle = paint; ctx.lineWidth = W / 400 * wide; ctx.beginPath();
-      if (w.shape === 'round') ctx.ellipse(0, 0, w.w / 200 * W, w.h / 200 * H, 0, 0, 2 * Math.PI); else { ctx.moveTo(-2 * W, 0); ctx.lineTo(2 * W, 0); ctx.moveTo(0, 0); ctx.lineTo(0, w.soft / 100 * H); }
+      if (w.shape === 'round') ctx.ellipse(0, 0, w.w / 200 * W, w.h / 200 * H, 0, 0, 2 * Math.PI); else if (w.shape === 'box') ctx.rect(-w.w / 200 * W, -w.h / 200 * H, w.w / 100 * W, w.h / 100 * H); else { ctx.moveTo(-2 * W, 0); ctx.lineTo(2 * W, 0); ctx.moveTo(0, 0); ctx.lineTo(0, w.soft / 100 * H); }
       ctx.stroke();
     }
     ctx.restore();
@@ -480,11 +527,11 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
       if (mode) view('adjust');
       box.toggleAttribute('data-own', !!mode);
     }
-    box.hidden = !on; $('#tools').hidden = on; aiming = sketching = false; node = -1; stroke = null; tell(''); if (plain) see(false); compare(); if (seen) { seen = false; preview(); } show(); redraw();
+    box.hidden = !on; $('#tools').hidden = on; aiming = sketching = false; node = -1; stroke = null; tell(''); if (plain) see(false); compare(); if (seen || watched && !on) { seen = false; watched = ''; preview(); } show(); redraw();
     if (!on && mode && sel()?.lane === 'adjust') choose(null); // the next panel starts from what is under the line
   };
   document.querySelectorAll('[data-grade]').forEach(b => { b.onclick = () => {
-    view(b.dataset.grade);
+    view(b.dataset.grade); if (b.dataset.grade === 'pro') pro.show(); else if (watched) { watched = ''; preview(); }
     haptic('select'); redraw();
   }; });
   $('#grade-tool').onclick = () => open(box.hidden);
@@ -501,5 +548,5 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     bar.onpointermove = e => { far = Math.max(0, e.clientY - from); box.style.translate = `0 ${far}px`; };
     bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = bar.onpointerup = bar.onpointercancel = null; box.style.translate = ''; if (far > 70) { haptic(); open(false); } };
   });
-  return { show, outline, compare, shown: () => seen ? color() : null, close: () => { if (!box.hidden) open(false); } };
+  return { show, outline, compare, watching: () => watched, shown: () => seen ? color() : null, close: () => { if (!box.hidden) open(false); } };
 }

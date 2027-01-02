@@ -121,10 +121,12 @@ final class Stage: UIView {
 
     /// The picture on show, without the page's captions.
     /// `plain`: before the adjustments and without captions.
-    func grab(width: CGFloat, plain: Bool = false) -> String? {
+    func grab(width: CGFloat, plain: Bool = false, exact: Bool = false) -> String? {
         guard let image = plain ? painter?.untouched : Compositor.shown.map({ CIImage(cvPixelBuffer: $0, options: [.colorSpace: NSNull()]) }) else { return nil }
         let k = width / image.extent.width
         let small = image.transformed(by: CGAffineTransform(scaleX: k, y: k), highQualityDownsample: true)
-        return ink.createCGImage(small, from: small.extent.integral).flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.85) }.map { "data:image/jpeg;base64," + $0.base64EncodedString() }
+        guard let made = ink.createCGImage(small, from: small.extent.integral) else { return nil }
+        if exact { return UIImage(cgImage: made).pngData().map { "data:image/png;base64," + $0.base64EncodedString() } }
+        return UIImage(cgImage: made).jpegData(compressionQuality: 0.85).map { "data:image/jpeg;base64," + $0.base64EncodedString() }
     }
 }

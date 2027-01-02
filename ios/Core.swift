@@ -118,7 +118,7 @@ import WebKit
             let task = Task.detached { [weak self] in try await Track.follow(film, at: t, from: from, to: to, box: box) { p in Task { @MainActor in self?.tell("following", p) } } }
             chase = task
             return try json(await task.value)
-        case "grab": return try json(stage.grab(width: a.w ?? 264, plain: a.kind == "plain"))
+        case "grab": return try json(stage.grab(width: a.w ?? 264, plain: a.kind == "plain", exact: a.step == 1))
         // the finished video
         case "begin": screens = []
         case "screen": screens.append(try need(a.screen))

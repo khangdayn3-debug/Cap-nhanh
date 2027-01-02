@@ -292,8 +292,10 @@ function replay() {
 }
 /** The keyframes as they stand now, to the preview. */
 function rekey() { keyed = T.zooms(edit); if (native) player.zooms(keyed); }
+/** The kinds of files in the edit, for which tables of the Pro dials are made: 'plain', 'log' or 'hlg'. */
+const kinds = () => { const of = f => f?.kind || (f?.log ? 'log' : 'plain'), all = new Set([of(info), ...Object.values(project?.media || {}).filter(m => !m.type?.startsWith('audio/')).map(of)]); if (!all.has('log') && T.grades(edit).some(g => g.color.log?.mode === 'on')) all.add('log'); return [...all]; };
 /** Sends the colours to the iPhone app; the film stays as it is. */
-function recolor(quick) { if (native) player.grade(gradePlan(edit, grade?.shown(), quick)); grade?.compare(); }
+function recolor(quick) { if (native) player.grade(gradePlan(edit, grade?.shown(), quick, kinds(), grade?.watching())); grade?.compare(); }
 $('#play').onclick = () => { until = Infinity; player.paused ? player.play() : player.pause(); };
 $('#seek').oninput = e => player.seek(e.target.value * player.length);
 
@@ -322,7 +324,7 @@ const LAYOUTS = [{ name: 'Hai dòng' }, { name: 'Một dòng', single: true }, {
 const nextLayout = () => { const all = mark => chosenCues().every(c => c.words[0][mark]); return !chosenCues().length ? 1 : all('upright') ? 0 : all('single') ? 2 : 1; };
 const chosenCues = () => cutting() ? strip.cues.map(i => cues[i]).filter(Boolean) : [];
 grade = makeGrade({
-  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, redraw: draw, bare: on => on ? player.grade({ side: 2, cubes: {}, spans: [] }) : recolor(), taste: (x, y) => player.taste(x, y), follow: (...a) => player.follow(...a), still: () => player.still?.(), log: () => !!info?.log, give: f => native ? give(f) : share(f), title: () => `Cap Nhanh ${file?.name?.replace(/\.[^.]+$/, '') || ''}`.trim(), choose: s => strip.choose(s), fail: text => status(text, { error: true }),
+  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, redraw: draw, bare: on => on ? player.grade({ side: 2, cubes: {}, spans: [] }) : recolor(), taste: (x, y) => player.taste(x, y), follow: (...a) => player.follow(...a), still: () => player.still?.(), log: () => !!info?.log, give: f => native ? give(f) : share(f), scope: before => player.values ? player.values(before) : Promise.resolve(null), title: () => `Cap Nhanh ${file?.name?.replace(/\.[^.]+$/, '') || ''}`.trim(), choose: s => strip.choose(s), fail: text => status(text, { error: true }),
   commit() { keep(); recolor(); $('#export').disabled = !ready() || !!job; strip.draw(); }
 });
 /* Presets: all adjustments of one video for the next ones. */
@@ -1586,7 +1588,7 @@ $('#export').onclick = async () => {
       drawOverlay: (ctx, t, w, h, frame) => drawCaption(ctx, w, h, t, snap, look, matte && (() => cutout(matte, (c, a, b) => c.drawImage(frame, 0, 0, a, b)))) };
     if (native) {
       const lanes = { shots: T.shots(cuts), sounds: T.sounds(cuts), length: T.lanes(cuts).length };
-      const out = await shoot({ edit: lanes, fileOf, size, moves: shots, keys: T.zooms(cuts), grade: gradePlan(cuts), cues: snap.filter(c => !isOff(c)), look, name: file.name.replace(/\.[^.]+$/, '') + ' - caption', signal: mine.signal, onProgress: say });
+      const out = await shoot({ edit: lanes, fileOf, size, moves: shots, keys: T.zooms(cuts), grade: gradePlan(cuts, null, false, kinds()), cues: snap.filter(c => !isOff(c)), look, name: file.name.replace(/\.[^.]+$/, '') + ' - caption', signal: mine.signal, onProgress: say });
       if (!live()) return;
       if (!out) return status('Đã hủy xuất.');
       const done = `Xong, ${(out.size / 1e6).toFixed(1)} MB${out.note ? ` (${out.note})` : ''}`, other = ['Chia sẻ', () => passOn(out)];
