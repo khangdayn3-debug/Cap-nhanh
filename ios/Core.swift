@@ -118,7 +118,7 @@ import WebKit
             let task = Task.detached { [weak self] in try await Track.follow(film, at: t, from: from, to: to, box: box) { p in Task { @MainActor in self?.tell("following", p) } } }
             chase = task
             return try json(await task.value)
-        case "grab": return try json(stage.grab(width: a.w ?? 264, plain: a.kind == "plain"))
+        case "grab": return try json(stage.grab(width: a.w ?? 264, plain: a.kind == "plain", exact: a.step == 1))
         // the finished video
         case "begin": screens = []
         case "screen": screens.append(try need(a.screen))
@@ -126,7 +126,12 @@ import WebKit
         case "stop": job?.cancel(); search?.cancel(); chase?.cancel()
         case "save": try await save(file())
         case "share":
-            let sheet = UIActivityViewController(activityItems: [try file()], applicationActivities: nil)
+            var url = try file()
+            if let name = a.name { // a file of the page has no name of its own yet
+                let own = try Shelf.place("tmp/" + name.replacingOccurrences(of: "/", with: "-"))
+                if own != url { try? FileManager.default.removeItem(at: own); try FileManager.default.copyItem(at: url, to: own); url = own }
+            }
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
             sheet.popoverPresentationController?.sourceView = page.view
             page.present(sheet, animated: true)
         #if PROBE

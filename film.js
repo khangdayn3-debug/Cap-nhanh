@@ -74,10 +74,19 @@ export function makeFilm(video, fileOf, on) {
     taste: (x, y) => call('taste', { x, y }),
     /** The address of the picture on show, before the adjustments and without captions. */
     still: () => call('grab', { w: 300, kind: 'plain' }),
+    /** The picture on show without captions, its values untouched, for the scopes; `before` the adjustments or after. */
+    async values(before) {
+      const url = await call('grab', { w: 256, step: 1, ...(before && { kind: 'plain' }) });
+      if (!url) return null;
+      const img = new Image(); img.src = url; await img.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight }), ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      return ctx.getImageData(0, 0, c.width, c.height);
+    },
     /** The path of what is in the window `w` now, through the film from one second to another. */
     async follow(w, from, to, told) {
       hear('following', told);
-      return call('follow', { plan: { ...await planOf(edit, fileOf), ...look, keys, screens: [] }, t: time(), from, to, x: w.x, y: w.y, w: w.shape === 'round' ? w.w / 100 : 0.3, h: w.shape === 'round' ? w.h / 100 : 0.2 });
+      return call('follow', { plan: { ...await planOf(edit, fileOf), ...look, keys, screens: [] }, t: time(), from, to, x: w.x, y: w.y, w: w.shape === 'round' || w.shape === 'box' ? w.w / 100 : 0.3, h: w.shape === 'round' || w.shape === 'box' ? w.h / 100 : 0.2 });
     },
     /** The size of the frame, the moves of the camera and the captions that stand behind the speaker. */
     dress(next) { const text = JSON.stringify(next); if (text !== known) { known = text; look = next; soon(); } },
@@ -118,3 +127,5 @@ export const pick = async kind => held(await call('pick', { kind }));
 export const pickSounds = async () => (await call('pick', { kind: 'sound' })).map(held);
 export const keep = file => call('save', { path: file.path });
 export const share = file => call('share', { path: file.path });
+/** A small file made by the page, under its own name. */
+export const give = async file => call('share', { path: await pathOf(file), name: file.name });

@@ -27,10 +27,11 @@ const curved = c => c && Object.values(c).some(bent);
 const hued = h => h?.some(x => x?.some(Boolean));
 /** Whether the table of colours changes anything. */
 export const tinted = a => !!(a.lut && (a.strength ?? 100) || hued(a.hsl) || curved(a.curve) || CONTROLS.some(([k, , min]) => min !== undefined && !PLACED.includes(k) && a[k]));
-export const changes = a => !!a && (tinted(a) || PLACED.some(k => a[k]) || a.ground || logged(a));
+export const changes = a => !!a && (tinted(a) || PLACED.some(k => a[k]) || a.ground || logged(a) || [a.pro, a.space].some(o => o && Object.keys(o).length > 0));
 export const logged = a => a?.log?.mode === 'on';
 /** The effects that are not in the table, 0 to 1. */
 export const placed = a => ({ ...Object.fromEntries(PLACED.filter(k => a[k]).map(k => [k, a[k] / 100])),
+  ...(a.grain && a.grainSize && { grainSize: a.grainSize / 100 }),
   ...(a.glow && { glowSize: (a.glowSize ?? GLOW.size) / 100, glowFrom: (a.glowFrom ?? GLOW.from) / 100, ...(a.glowHue !== undefined && { glowTint: fromHsl(HUES[a.glowHue][1], 1, 0.6) }) }) });
 /** What the table is made of. */
 export const inTable = a => Object.fromEntries(Object.entries(a).filter(([k]) => ['lut', 'strength', 'hsl', 'curve'].includes(k) || CONTROLS.some(([c, , min]) => c === k && min !== undefined) && !PLACED.includes(k)));
@@ -87,6 +88,11 @@ export function lineArea({ points, closed, curve }) {
   return [from, ...line, to, go(to, nx, ny), go(from, nx, ny)];
 }
 
+/** The four corners of a rectangle around its centre, in parts of the frame; turned as on a screen of 9 by 16. */
+export function boxArea({ w, h, turn = 0 }) {
+  const tall = 16 / 9, a = turn * Math.PI / 180, x = w / 200, y = h / 200 * tall;
+  return [[-x, -y], [x, -y], [x, y], [-x, y]].map(([p, q]) => [p * Math.cos(a) - q * Math.sin(a), (p * Math.sin(a) + q * Math.cos(a)) / tall]);
+}
 /** The window at t: one that follows something ({ path: { start, step, at, points: [[x, y, size]] } }) goes where that goes; dragged since then, it keeps the distance. */
 export function windowAt(w, t) {
   const p = w.path;
@@ -97,7 +103,8 @@ export function windowAt(w, t) {
 
 const fades = (x, from, to) => { const t = clamp((x - from) / (to - from)); return 1 - t * t * (3 - 2 * t); }; // 1 before `from`, 0 after `to`
 /** How much a colour is like the one that was picked, 0 to 1. Its tint counts far more than its light, so that folds and shadows belong to it. */
-export function match([r, g, b], { rgb, wide = 30, soft = 40 }) {
+export function match([r, g, b], { rgb, wide = 30, soft = 40, light }) {
+  if (light) { const y = luma(r, g, b), edge = 0.01 + soft / 100 * 0.3; return (light[0] <= 0 ? 1 : 1 - fades(y, light[0] / 100 - edge, light[0] / 100)) * (light[1] >= 100 ? 1 : fades(y, light[1] / 100, light[1] / 100 + edge)); } // by its light alone, whatever its colour
   const place = (r, g, b) => { const y = luma(r, g, b); return [(r - y) / (y + 0.1), (b - y) / (y + 0.1), y]; };
   const p = place(r, g, b), q = place(...rgb), far = Math.hypot(p[0] - q[0], p[1] - q[1], (p[2] - q[2]) * 0.3), near = 0.03 + wide / 100 * (0.3 + 0.9 * Math.min(1, Math.hypot(q[0], q[1]) * 1.5)); // greys lie closer together than bright colours
   return fades(far, near, near * (1.05 + soft / 100));
@@ -207,19 +214,43 @@ function lookUp({ size, data }, r, g, b) {
 
 /** Reads a .cube file (3D). Returns { size, data } with 16 bits a value, at most 33 points per side. */
 export function parseCube(text) {
-  let size = 0, min = [0, 0, 0], max = [1, 1, 1];
+  let size = 0, line1 = 0, min = [0, 0, 0], max = [1, 1, 1];
   const values = [];
   for (const line of text.split(/\r?\n/)) {
     const parts = line.trim().split(/\s+/);
     if (parts[0] === 'LUT_3D_SIZE') size = +parts[1];
+    else if (parts[0] === 'LUT_1D_SIZE') line1 = +parts[1];
     else if (parts[0] === 'DOMAIN_MIN') min = parts.slice(1, 4).map(Number);
     else if (parts[0] === 'DOMAIN_MAX') max = parts.slice(1, 4).map(Number);
     else if (parts.length === 3 && !isNaN(parts[0])) values.push(...parts.map(Number));
   }
-  if (!(size >= 2 && size <= 129) || values.length !== size ** 3 * 3 || values.some(v => !Number.isFinite(v))) throw new Error('file này không phải LUT 3D dạng .cube.');
+  if (!size && line1 >= 2 && values.length === line1 * 3 && values.every(Number.isFinite)) { // three curves: kept as a table like the others
+    const at = (v, k) => { const x = clamp((v - min[k]) / (max[k] - min[k])) * (line1 - 1), i = Math.min(line1 - 2, Math.floor(x)), a = values[i * 3 + k]; return clamp(a + (values[i * 3 + 3 + k] - a) * (x - i)); };
+    return { size: 33, data: Uint16Array.from({ length: 33 ** 3 * 3 }, (_, i) => { const n = Math.floor(i / 3), k = i % 3; return Math.round(at([n % 33, Math.floor(n / 33) % 33, Math.floor(n / 1089)][k] / 32, k) * 65535); }) };
+  }
+  if (!(size >= 2 && size <= 129) || values.length !== size ** 3 * 3 || values.some(v => !Number.isFinite(v))) throw new Error('file này không phải LUT dạng .cube.');
   const data = Uint16Array.from(values, (v, i) => Math.round(clamp((v - min[i % 3]) / (max[i % 3] - min[i % 3])) * 65535));
   if (size <= 33) return { size, data };
   const small = new Uint16Array(33 ** 3 * 3), big = { size, data };
   for (let i = 0; i < 33 ** 3; i++) small.set(lookUp(big, i % 33 / 32, Math.floor(i / 33) % 33 / 32, Math.floor(i / 1089) / 32).map(v => Math.round(v * 65535)), i * 3);
   return { size: 33, data: small };
 }
+
+/** A log recording made into colours of a screen, as ios/Log.swift does it: 'wide' keeps it grey and only turns its BT.2020 colours into BT.709, 'log' develops it with the dials of Delog (-1 to 1). */
+export function developed([...rgb], code, { ev = 0, warm = 0, green = 0, bite = 0 } = {}) {
+  if (code === 'plain') return rgb;
+  const wide = code === 'wide', light = v => wide ? Math.max(0, v) ** 2.2 : v >= 47.28711236 * (0.01 + 0.05641088) ** 2 ? 2 ** ((v - 0.69336945) / 0.08550479) - 0.00964052 : Math.sqrt(Math.max(0, v) / 47.28711236) - 0.05641088; // Apple Log Profile White Paper
+  const n = 1.2 + 0.35 * Math.max(-1, Math.min(1, bite)), shown = 0.118, peak = light(1) ** n, g = 0.18 ** n, s = g * (1 - shown) / (shown - g / peak), a = (peak + s) / peak;
+  const tone = x => x <= 0 ? 0 : wide ? Math.min(1, x) ** (1 / 2.2) : Math.min(1, a * x ** n / (x ** n + s)) ** (1 / 2.4);
+  const gain = [2 ** (0.5 * warm + 0.15 * green), 2 ** (-0.3 * green), 2 ** (-0.5 * warm + 0.15 * green)], bright = 2 ** (3 * ev) / (0.2627 * gain[0] + 0.678 * gain[1] + 0.0593 * gain[2]);
+  const [r, G, b] = rgb.map((v, i) => light(v) * gain[i] * bright), out = [1.6605 * r - 0.5876 * G - 0.0728 * b, -0.1246 * r + 1.1329 * G - 0.0083 * b, -0.0182 * r - 0.1006 * G + 1.1187 * b], most = Math.max(...out);
+  const held = c => { const far = (most - c) / most; return far <= 0.75 ? c : most * 0.25 * Math.exp(-(far - 0.75) / 0.25); };
+  return most > 0 ? out.map(c => tone(held(c))) : [0, 0, 0];
+}
+/** A rule as the text of a .cube file, red fastest. Plain letters only: not every camera app reads others. */
+export function cubeText(rule, title, n = CUBE) {
+  const t = tableFor(rule, n), lines = [`TITLE "${plainName(title)}"`, `LUT_3D_SIZE ${n}`, ''];
+  for (let i = 0; i < t.length; i += 4) lines.push([t[i], t[i + 1], t[i + 2]].map(v => clamp(v).toFixed(6)).join(' '));
+  return lines.join('\n') + '\n';
+}
+export const plainName = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\w .-]+/g, '-').replace(/^[ .-]+|[ .-]+$/g, '').slice(0, 60) || 'Cap Nhanh';

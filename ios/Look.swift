@@ -22,17 +22,21 @@ struct Plan: Decodable {
 struct Grade: Decodable {
     struct Span: Decodable {
         let start, end: Double
-        let cube: String?; let sharpen, clarity, vignette, grain, glow, glowSize, glowFrom, halation, mist, skin, blur, fringe: Double?; let glowTint: [Double]?
+        let cube: String?; let sharpen, clarity, vignette, grain, grainSize, glow, glowSize, glowFrom, halation, mist, skin, blur, fringe: Double?; let glowTint: [Double]?
         let part: String?, window: Window?, key: String?, show: Bool? // where it applies
         let ground: [Double]?, log: Develop? // the colour in place of the background; how log is developed, for the whole picture
         let raw: Bool? // has a table of the user's own: those for log want the colours as they are in the file
+        let cover: Double? // how much of it is laid on where it applies
+        // of `lights`, by kind of file ("plain", "log", "hlg"): see gradePlan() of grade.js
+        let pro: [String: String]?, near: [String: [String]]?, amount: Double?, quiet: [Double]?, shown: [String: String]?
     }
-    struct Window: Decodable { let shape: String; let x, y, w, h, turn, soft: Double; let out: Bool?; let path: Path?; let points: [[Double]]? }
+    struct Window: Decodable { let shape: String; let x, y, w, h, turn, soft: Double; let out: Bool?; let path: Path?; let points: [[Double]]?; let also: [Window]?, op: String? } // `also`: those it is put together with; `op`: how one joins what stands before it
     struct Path: Decodable { let start, step: Double; let at: [Double]; let points: [[Double]] } // [x, y, size] of the window over time; `at`: where it was when this was found
     struct Develop: Decodable { let mode: String?; let ev, warm, green, bite: Double? }
     let side: Int
     let cubes: [String: Data] // of colours; those of `key` and "skin" are white where the colour is meant
     let spans: [Span]
+    let lights: [Span]? // done to the light of the file, before all others
 }
 
 /** A caption: either words that move (`items`), or whole pictures one after the other (`flips`). */
@@ -119,10 +123,16 @@ final class Painter {
         if let now {
             // log stays as it was filmed until it is asked for; then the other files are left alone, unless no file says that it is log
             let wanted = developing(t), own = stills[i] != nil ? Code.plain : kept?.code ?? .plain, code = own == .hlg || stills[i] != nil ? own : wanted != nil ? (logged ? own : .log) : own == .log && !raw(t) ? .wide : .plain
-            out = Log.developed(filled(now, zoom), code, wanted ?? Log.Dials()).composited(over: black)
-            if let (kind, x, secs) = crossing(i, t) { out = crossed(out, kind, x, secs) }
-        }
-        lock.withLock { plain = out }; people = nil; moment = (t, i)
+            let file = filled(now, zoom), kind = code == .hlg ? "hlg" : stills[i] == nil && (own == .log || wanted != nil && !logged) ? "log" : "plain"
+            func seen(_ image: CIImage) -> CIImage { // on the way to the screen
+                let made = table(lights(t).first { $0.shown != nil }?.shown?[kind]).map { looked(image, $0, grade!.side) } ?? Log.developed(image, code, wanted ?? Log.Dials())
+                let all = made.composited(over: black)
+                return crossing(i, t).map { crossed(all, $0.0, $0.1, $0.2) } ?? all
+            }
+            out = seen(file)
+            lock.withLock { plain = out }; people = nil; moment = (t, i)
+            if lights(t).contains(where: { $0.shown == nil }) { out = seen(lit(file, t, kind, out)) }
+        } else { lock.withLock { plain = out }; people = nil; moment = (t, i) }
         return captions(t, over: graded(t, out)) // captions keep their own colours
     }
 
@@ -133,6 +143,67 @@ final class Painter {
         for s in grade?.spans ?? [] where t >= s.start && t < s.end { if let l = s.log, l.mode == "on" { on = true; d.ev += l.ev ?? 0; d.warm += l.warm ?? 0; d.green += l.green ?? 0; d.bite += l.bite ?? 0 } }
         d.bite = max(-1, min(1, d.bite))
         return on ? d : nil
+    }
+
+    private func lights(_ t: Double) -> [Grade.Span] { grade?.lights?.filter { t >= $0.start && t < $0.end } ?? [] }
+    private func table(_ name: String?) -> Data? { name.flatMap { grade?.cubes[$0] } }
+
+    /// The layers of engine.js, on the values of the file. `seen`: the picture as it is shown without them, where people and picked colours are looked for.
+    private func lit(_ file: CIImage, _ t: Double, _ kind: String, _ seen: CIImage) -> CIImage {
+        guard let side = grade?.side else { return file }
+        var out = file
+        for s in lights(t) where s.shown == nil {
+            let before = out, (found, place) = region(s, t, seen)
+            if !found { continue }
+            if let q = s.quiet, q.count == 2 { out = quieted(out, q[0], q[1]) }
+            if let data = table(s.pro?[kind]) { out = looked(out, data, side) }
+            if let names = s.near?[kind], names.count == 3, let far = table(names[0]), let into = table(names[1]), let back = table(names[2]) {
+                // light and shadow go by the neighbourhood, whose edges are kept: inside it every difference stays as it was
+                let push = looked(mixed(out, even(out, W / 36), s.amount ?? 1), far, side), k = 8 / 17.52 // stops on ACEScct
+                let sum = push.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: -k / 2, y: -k / 2, z: -k / 2, w: 0)])
+                    .applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: looked(out, into, side)])
+                out = looked(sum, back, side).cropped(to: full)
+            }
+            if let place { out = out.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: before, kCIInputMaskImageKey: place]).cropped(to: full) }
+        }
+        return out
+    }
+    /// Blurred within edges only.
+    private func even(_ image: CIImage, _ radius: Double) -> CIImage {
+        let k = min(1, 4 / radius), small = image.transformed(by: CGAffineTransform(scaleX: k, y: k), highQualityDownsample: true)
+        guard let f = CIFilter(name: "CIEdgePreserveUpsampleFilter") else { return soft(image, radius) }
+        f.setValue(image, forKey: kCIInputImageKey); f.setValue(small.cropped(to: small.extent.insetBy(dx: 1, dy: 1).integral).clampedToExtent().applyingGaussianBlur(sigma: 2).cropped(to: small.extent), forKey: "inputSmallImage")
+        f.setValue(3, forKey: "inputSpatialSigma"); f.setValue(0.12, forKey: "inputLumaSigma")
+        return f.outputImage?.cropped(to: full) ?? soft(image, radius)
+    }
+    /// Less noise: of light with a filter that spares edges, of colour by taking it from the neighbourhood.
+    private func quieted(_ image: CIImage, _ light: Double, _ colour: Double) -> CIImage {
+        var out = image
+        if light > 0 { out = out.clampedToExtent().applyingFilter("CINoiseReduction", parameters: ["inputNoiseLevel": 0.06 * light, "inputSharpness": 0.4]).cropped(to: full) }
+        if colour > 0 { out = mixed(out, out.applyingFilter("CILuminosityBlendMode", parameters: [kCIInputBackgroundImageKey: even(out, W / 90)]).cropped(to: full), colour) }
+        return out
+    }
+    /// Where a layer applies, white on black, nil for everywhere. Not found: the phone cannot tell the person, and nothing is better than the wrong half.
+    private func region(_ s: Grade.Span, _ t: Double, _ picture: CIImage) -> (found: Bool, place: CIImage?) {
+        var place: CIImage?
+        func within(_ m: CIImage) { place = place.map { m.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? m }
+        if let part = s.part {
+            guard let person = someone() else { return (false, nil) }
+            within(part == "back" ? turned(person) : person)
+        }
+        if let w = s.window { within(together(w, t)) }
+        if let data = table(s.key), let side = grade?.side { within(soft(looked(picture, data, side), W / 400)) }
+        if let k = s.cover, let whole = place { place = mixed(CIImage(color: .black).cropped(to: full), whole, k) }
+        return (true, place)
+    }
+    /// A window put together with others, one after the other.
+    private func together(_ w: Grade.Window, _ t: Double) -> CIImage {
+        func joined(_ a: CIImage, _ op: String, _ b: CIImage) -> CIImage {
+            let (name, with) = op == "sub" ? ("CIMultiplyCompositing", turned(b)) : op == "and" ? ("CIMultiplyCompositing", b) : op == "xor" ? ("CIDifferenceBlendMode", b) : ("CIMaximumCompositing", b)
+            return with.applyingFilter(name, parameters: [kCIInputBackgroundImageKey: a]).cropped(to: full)
+        }
+        let all = (w.also ?? []) + [w]
+        return all.dropFirst().reduce(shape(all[0], t)) { joined($0, $1.op ?? "add", shape($1, t)) }
     }
 
     private func graded(_ t: Double, _ picture: CIImage) -> CIImage {
@@ -148,14 +219,8 @@ final class Painter {
                 out = person.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: CIImage(color: CIColor(red: c[0], green: c[1], blue: c[2])).cropped(to: full), kCIInputMaskImageKey: cut.mask]).cropped(to: full)
             }
             let before = out
-            var place: CIImage? // where it applies, white on black; nil is everywhere
-            func within(_ m: CIImage) { place = place.map { m.applyingFilter("CIMultiplyCompositing", parameters: [kCIInputBackgroundImageKey: $0]) } ?? m }
-            if let part = s.part {
-                guard let person = someone() else { continue } // the phone cannot tell: better nothing than the wrong half
-                within(part == "back" ? turned(person) : person)
-            }
-            if let w = s.window { within(shape(w, t)) }
-            if let name = s.key, let table = grade.cubes[name] { within(soft(looked(before, table, grade.side), W / 400)) }
+            let (found, place) = region(s, t, before)
+            if !found { continue }
 
             if let k = s.skin, let table = grade.cubes["skin"] { out = smoothed(out, k, looked(before, table, grade.side)) }
             if let name = s.cube, let table = grade.cubes[name] {
@@ -193,7 +258,7 @@ final class Painter {
             }
             if let k = s.grain { // grey noise, new in every frame, laid softly over the picture
                 let shift = (t * 30).rounded()
-                let noise = CIFilter.randomGenerator().outputImage!.transformed(by: CGAffineTransform(translationX: (shift * 127).truncatingRemainder(dividingBy: 997), y: (shift * 71).truncatingRemainder(dividingBy: 991)))
+                let noise = CIFilter.randomGenerator().outputImage!.transformed(by: CGAffineTransform(scaleX: 1 + 3 * (s.grainSize ?? 0), y: 1 + 3 * (s.grainSize ?? 0)).translatedBy(x: (shift * 127).truncatingRemainder(dividingBy: 997), y: (shift * 71).truncatingRemainder(dividingBy: 991)))
                 let grey = noise.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k * 0.5, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: k * 0.5, y: 0, z: 0, w: 0), "inputBVector": CIVector(x: k * 0.5, y: 0, z: 0, w: 0),
                     "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: 0.5 - k * 0.25, y: 0.5 - k * 0.25, z: 0.5 - k * 0.25, w: 1)])
                 out = grey.cropped(to: full).applyingFilter("CISoftLightBlendMode", parameters: [kCIInputBackgroundImageKey: out]).cropped(to: full)

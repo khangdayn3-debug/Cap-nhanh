@@ -124,14 +124,15 @@
       </div>
       <div id="grade" data-view="adjust" hidden>
         <div class="bar">
-          <div id="grade-tabs" role="group" aria-label="Loại chỉnh màu"><button data-grade="filter" aria-pressed="false">Bộ lọc</button><button data-grade="adjust" aria-pressed="true">Điều chỉnh</button></div>
+          <div id="grade-tabs" role="group" aria-label="Loại chỉnh màu"><button data-grade="filter" aria-pressed="false">Bộ lọc</button><button data-grade="adjust" aria-pressed="true">Điều chỉnh</button><button data-grade="pro" aria-pressed="false">Pro</button></div>
           <b id="grade-title">Chỉnh màu</b><button id="grade-done" aria-label="Xong"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg></button>
         </div>
         <b id="grade-name"></b>
         <div id="grade-value"></div>
         <div id="grade-extra"></div>
+        <div id="pro"></div>
         <div class="head"><select id="lut" aria-label="LUT"></select><button id="lut-drop" hidden>Xoá</button><button id="lut-add">+ Nạp LUT</button><input id="lut-file" type="file" multiple hidden /></div>
-        <div class="head"><button id="lut-photo">Tạo màu theo ảnh mẫu</button><input id="lut-picture" type="file" accept="image/*" hidden /></div>
+        <div class="head"><button id="lut-photo">Tạo màu theo ảnh mẫu</button><button id="lut-save">Xuất LUT .cube</button><input id="lut-picture" type="file" accept="image/*" hidden /></div>
         <p id="lut-note" class="hint" hidden></p>
         <div id="lut-strength"></div>
         <div class="head"><select id="look" aria-label="Look đã lưu"></select><button id="look-drop" hidden>Xoá</button><button id="look-keep">Lưu look</button><button id="grade-copy">Chép</button><button id="grade-paste" disabled>Dán</button></div>

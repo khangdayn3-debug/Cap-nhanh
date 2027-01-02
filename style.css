@@ -115,6 +115,7 @@ html:has(#editor:not([hidden])) { overscroll-behavior: none; } /* a drag must no
 #dock { flex: 0 0 min(330px, 40dvh); min-height: 0; display: flex; flex-direction: column; background: var(--bg); padding-bottom: max(env(safe-area-inset-bottom) - 14px, 0px); }
 #dock:has(#paint:not([hidden])) > section { display: none; }
 #editor:has(#grade:not([hidden])) #dock { flex-basis: 46dvh; }
+#editor:has(#grade[data-view=pro]:not([hidden])) #tracks { display: none; }
 #editor:has(#grade[data-view=adjust][data-control=window]:not([hidden])) #tracks { display: none; } /* drawing a mask wants the picture large */
 #editor:has(#grade[data-view=adjust][data-control=window]:not([hidden])) #dock { flex-basis: 40dvh; }
 #editor:has(.sheet:not([hidden])) #dock { flex-basis: 48dvh; }
@@ -218,6 +219,9 @@ html:not(.native) :is(#grade-tool, #mask-tool, #part-tool) { display: none; } /*
 #grade-title { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--f-xs); font-weight: 500; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
 #grade-done { flex: none; width: var(--tap); padding: 0; display: grid; place-items: center; background: none; color: var(--accent); }
 #grade[data-view=adjust] :is(.head:has(#lut, #lut-photo, #look), #lut-note, #lut-strength) { display: none; }
+#grade:not([data-view=pro]) #pro, #grade[data-view=pro] > :is(.head, .hint, #lut-strength, #grade-value, #grade-extra), #grade[data-view=pro] #grade-controls { display: none; }
+#grade #pro .groups { flex-wrap: nowrap; justify-content: start; overflow-x: auto; scrollbar-width: none; } #pro .groups::-webkit-scrollbar { display: none; } #grade #pro .groups button { flex: none; white-space: nowrap; }
+#pro .chips button[aria-pressed=true]:not(.dot) { color: var(--accent); } #pro > b { display: block; font-size: var(--f-s); } #pro > button { display: block; margin: 0 auto var(--s2); font-size: var(--f-s); } #pro canvas { width: min(260px, 72vw); } #pro canvas.scope { width: 100%; max-width: 420px; }
 #grade[data-view=filter] :is(#grade-value, #grade-extra, #grade-controls, .hint:not(#lut-note)) { display: none; }
 #grade-name { display: none; } #grade .hint { margin: var(--s1) 0; text-align: center; font-size: 12px; } #grade .swatch { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); }
 #grade label { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: var(--s2); font-size: var(--f-s); }

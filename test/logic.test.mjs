@@ -498,3 +498,75 @@ console.log('keyframes ok');
   assert.deepEqual([of('window', { lane: 'main', i: 0 }), of('', { lane: 'adjust', i: 1 })], [1, 1], 'a clip without a mask is passed over, a chosen layer is taken');
   console.log('panels of one kind ok');
 }
+{ // the whole look as a .cube file for a camera app
+  const { developed, cubeText, plainName, colour: paint, match: like } = await import('../color.js'), { wholeLook } = await import('../grade.js'), { fresh, addLayer } = await import('../timeline.js'), close = (a, b, e) => a.every((v, i) => Math.abs(v - b[i]) < e);
+  const swift = [0, 0, 0.113, 0.212, 0.346, 0.522, 0.718, 0.875, 0.963, 1]; // printed by ios/Log.swift on the Mac
+  assert.ok(swift.every((v, i) => close(developed([i / 9, i / 9, i / 9], 'log'), [v, v, v], 0.0011)), 'log is developed as on the phone');
+  assert.ok([0, 0.3, 0.7, 1].every(v => close(developed([v, v, v], 'wide'), [v, v, v], 0.001)), 'grey log stays as it was filmed');
+  const edit = fresh(10), key = { rgb: [0.7, 0.3, 0.2], wide: 40 }, mid = [0.5, 0.42, 0.38];
+  addLayer(edit, 0, 5, { log: { mode: 'on', ev: 20 } }); addLayer(edit, 0, 10, { contrast: 30, temp: 20, glow: 40 }); addLayer(edit, 0, 10, { key, satur: -60 }); addLayer(edit, 0, 10, { bright: -100, window: { shape: 'round' } }); addLayer(edit, 6, 10, { bright: 50 });
+  const now = wholeLook(edit, 2, true), keyed = c => { const to = paint(c, { satur: -60 }), k = like(c, key); return c.map((v, i) => v + (to[i] - v) * k); }, a = paint(developed(mid, 'log', { ev: 0.2 }), { contrast: 30, temp: 20 });
+  assert.ok(close(now.rule(mid), keyed(a), 1e-9), 'every layer in its order, a picked colour too');
+  assert.deepEqual([now.left, now.log, now.empty], [['Glow', 'Mask'], true, false], 'what a table cannot hold is named');
+  assert.ok(close(wholeLook(edit, 7, true).rule([0.4, 0.4, 0.4]), keyed(paint(paint([0.4, 0.4, 0.4], { bright: 50 }), { contrast: 30, temp: 20 })), 0.002), 'only the layers of that moment; log that was not developed stays grey');
+  assert.equal(wholeLook(fresh(10), 2, true).empty, true);
+  const text = cubeText(now.rule, 'Màu đẹp "1"'), read = parseCube(text), rows = text.trim().split('\n');
+  assert.deepEqual([rows[0], rows[1], rows.length, read.size], ['TITLE "Mau dep -1"', 'LUT_3D_SIZE 33', 3 + 33 ** 3, 33], 'a file that camera apps read');
+  let worst = 0, sum = 0, n = 0, seed = 7; const any = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (; n < 4000; n++) { const l = 0.15 + 0.75 * any(), c = [0, 1, 2].map(() => Math.max(0, Math.min(1, l + 0.16 * (any() - 0.5)))), x = now.rule(c), y = paint(c, {}, read); for (let i = 0; i < 3; i++) { const d = Math.abs(x[i] - y[i]); worst = Math.max(worst, d); sum += d / 3; } }
+  console.log(`whole look as a table ok: off by ${(sum / n * 255).toFixed(2)} on average, ${(worst * 255).toFixed(1)} at most of 255`);
+  assert.ok(sum / n < 0.004, 'the file says the same as the app');
+  assert.equal(plainName('Đêm/phố'), 'Dem-pho');
+}
+{ // the engine of light, against values of OpenColorIO and colour-science (test/colour-reference.json)
+  const E = await import('../engine.js'), { readFileSync } = await import('node:fs'), ref = JSON.parse(readFileSync(new URL('./colour-reference.json', import.meta.url))), far = (a, b) => Math.max(...a.flat().map((v, i) => Math.abs(v - b.flat()[i])));
+  for (const [k, want] of Object.entries(ref.matrices)) assert.ok(far(E.between(k, 'ap1'), want) < 1e-9, 'matrix ' + k);
+  for (const k of ['rec709', 'srgb', 'log', 'cct']) ref.code.forEach((c, i) => assert.ok(far(E.toLight(c, k === 'rec709' ? 'plain' : k), ref.toAcescg[k][i]) < 1e-3 * Math.max(0.1, ...ref.toAcescg[k][i]), `${k} of ${c}`));
+  ref.linear.forEach((x, i) => assert.ok(far(E.aces(x), ref.aces[i]) < 0.5 / 255, `ACES 2.0 of ${x}`));
+  ref.oklabIn.forEach((x, i) => assert.ok(far(E.oklab(E.act(E.between('rec709', 'ap1'), x)), ref.oklab[i]) < 1e-4, 'OKLab'));
+  assert.ok(far(E.adapt([1.0985, 1, 0.3558], [0.9505, 1, 1.0891], E.CAT16), ref.cat16) < 2e-3, 'CAT16');
+  for (const [v, nits] of ref.pq) assert.ok(Math.abs(E.CODES.pq[0](v) / 0.9 * 203 - nits) < 1e-6); for (const [v, x] of ref.hlg) assert.ok(Math.abs(E.CODES.hlg[0](v) / 3.4 - x) < 1e-6);
+  const kinds = ['plain', 'log', 'hlg'], some = [[0, 0, 0], [0.2, 0.2, 0.2], [0.5, 0.35, 0.3], [0.1, 0.6, 0.9], [1, 1, 1], [0.9, 0.95, 0.4]];
+  for (const k of [...kinds, 'pq', 'srgb', 'p3', 'davinci', 'cct']) for (const c of some) assert.ok(far(E.graded({}, k)(c), c) < 1e-6, `${k}: nothing set changes nothing, ${c}`);
+  const one = (p, x) => E.layer(p)(x), lum = x => E.stops ? 0 : x[0] * 0.2722287168 + x[1] * 0.6740817658 + x[2] * 0.0536895174, hueOf = x => { const [, a, b] = E.oklab(x); return Math.atan2(b, a) * 180 / Math.PI; }, chroma = x => { const [L, a, b] = E.oklab(x); return Math.hypot(a, b) / L; };
+  assert.ok(far(one({ ev: 1.5 }, [0.1, 0.2, 3]), [0.1, 0.2, 3].map(v => v * 2 ** 1.5)) < 1e-12, 'a stop is a doubling of light, above white too');
+  const skinny = [0.35, 0.22, 0.15], dials = { con: 40, toe: 30, sho: 60, hi: -50, lo: 50, wh: 30, bl: -40, sat: 60, vib: 50, hue: 90, lig: 20, den: 60, keep: 50, bands: E.BANDS.map(() => [40, 50, 20]), curves: { all: [[0, 0], [0.4, 0.5], [1, 1]], y: [[0, 0], [0.5, 0.4], [1, 1]], ls: [[0, 0.2], [1, 0.9]], ss: [[0, 0.5], [1, 1]] } };
+  for (const g of [0, 0.001, 0.18, 1, 12]) { const y = one(dials, [g, g, g]); assert.ok(y.every(Number.isFinite) && far(y, [y[0], y[0], y[0]]) < 2e-3 * Math.max(1, y[0]), 'grey stays grey under every dial but those of balance'); }
+  for (const c of [[-0.05, 0.3, 0.1], [0, 0, 0], [1e-9, 0, 0], [50, 0, 0], [12, 12, 0.001]]) assert.ok(one(dials, c).every(Number.isFinite), 'no light breaks it');
+  assert.ok(Math.abs(hueOf(one({ hi: -100, lo: 100, wh: 50, bl: 50 }, skinny)) - hueOf(skinny)) < 1e-6, 'highlights and shadows leave the hue');
+  const sat = one({ sat: 50 }, skinny); assert.ok(Math.abs(lum(sat) / lum(skinny) - 1) < 1e-5 && Math.abs(hueOf(sat) - hueOf(skinny)) < 1e-3 && Math.abs(chroma(sat) / chroma(skinny) - 1.5) < 1e-5, 'saturation leaves light and hue');
+  assert.ok(chroma(one({ sat: 80, keep: 100 }, skinny)) < chroma(one({ sat: 80 }, skinny)) - 0.01, 'skin is spared');
+  assert.ok(Math.abs(one({ con: 60 }, [0.18, 0.18, 0.18])[0] - 0.18) < 1e-9 && Math.abs(one({ con: 60, piv: 1 }, [0.36, 0.36, 0.36])[0] - 0.36) < 1e-9, 'contrast turns around its pivot');
+  const warm = one({ kel: 60 }, [0.18, 0.18, 0.18]); assert.ok(warm[0] > warm[2] * 1.2 && Math.abs(lum(warm) - 0.18) < 1e-3, 'warmer, as bright as before');
+  const [u, v] = [one({ tnt: 50 }, [0.18, 0.18, 0.18]), one({ tnt: -50 }, [0.18, 0.18, 0.18])]; assert.ok(u[1] < u[0] && v[1] > v[0], 'tint: magenta to the right, green to the left');
+  for (const [p, name] of [[dials, 'all'], [{ con: 100 }, 'contrast'], [{ hi: -100, lo: 100 }, 'hi lo'], [{ hi: 100, lo: -100, wh: 100, bl: -100 }, 'lo hi']]) { let last = -1; for (let i = -140; i <= 60; i++) { const g = 0.18 * 2 ** (i / 15), y = lum(one(p, [g, g, g])); assert.ok(y >= last - 1e-9, `${name}: brighter light never turns darker`); last = y; } }
+  for (const w of E.WHEELS) { const y = one({ wheels: { [w[0]]: [0.5, 0, 0, 0] } }, w[0] === 'dark' ? [0.01, 0.01, 0.01] : w[0] === 'bright' ? [2, 2, 2] : [0.18, 0.18, 0.18]); assert.ok(y[0] > y[1] * 1.005 && Math.abs(y[1] - y[2]) < 1e-9, `${w[1]}: pushed to red`); }
+  const f = E.monotone([[0, 0], [0.3, 0.1], [0.35, 0.8], [1, 0.9]]); let last = 0; for (let i = 0; i <= 200; i++) { const y = f(i / 200); assert.ok(y >= last - 1e-12 && y <= 0.9 + 1e-12, 'a curve never overshoots'); last = y; }
+  for (const [t] of E.TONES) { let last = -1; for (let i = 0; i <= 60; i++) { const g = 0.18 * 2 ** ((i - 40) / 4), y = E.toned([g, g, g], t, 12.03); assert.ok(y[0] >= last - 1e-4 && y[0] <= 1 && far(y, [y[0], y[0], y[0]]) < 3e-3, `tone mapping ${t}: steady and grey`); last = y[0]; } }
+  const { developed, tableFor } = await import('../color.js'); assert.ok(some.every(c => far(E.shown({ tone: 'film' }, 'log', { ev: 0.3, warm: 0.2 })(c), developed(c, 'log', { ev: 0.3, warm: 0.2 })) < 2e-3), 'Film is the curve of Delog');
+  // highlights and shadows by the neighbourhood: where that is the place itself, the same picture
+  const p = { ev: 0.5, hi: -60, lo: 70, near: 100, sat: 20 }, [push, into, back] = E.gradedNear(p, 'log'); for (const c of some.slice(1)) assert.ok(far(back(into(c).map((v, i) => v + (push(c)[i] - 0.5) * 8 / 17.52)), E.graded(p, 'log')(c)) < 2e-2, 'the three tables make the one');
+  // what a table of 33 points loses, both ways of looking between them
+  const rule = E.graded({ ev: 0.7, con: 25, sat: 20, kel: 15, lo: 30 }, 'log'), n = 33, t = tableFor(rule, n); let tri = 0, tet = 0, worst = 0, seed = 5; const any = () => (seed = seed * 16807 % 2147483647) / 2147483647, count = 3000;
+  for (let i = 0; i < count; i++) {
+    const l = 0.15 + 0.7 * any(), c = [0, 1, 2].map(() => Math.max(0, Math.min(1, l + 0.16 * (any() - 0.5)))), want = rule(c), at = c.map(v => v * (n - 1)), lo = at.map(v => Math.min(n - 2, Math.floor(v))), g = at.map((v, k) => v - lo[k]), get = (a, b, d) => { const k = ((lo[0] + a) + n * ((lo[1] + b) + n * (lo[2] + d))) * 4; return [t[k], t[k + 1], t[k + 2]]; };
+    const a = [0, 0, 0], b = [0, 0, 0]; for (let k = 0; k < 8; k++) { const w = [0, 1, 2].reduce((w, j) => w * (k >> j & 1 ? g[j] : 1 - g[j]), 1); get(k & 1, k >> 1 & 1, k >> 2 & 1).forEach((v, j) => { a[j] += v * w; }); }
+    let left = 1, s = [0, 0, 0]; for (const j of [0, 1, 2].sort((x, y) => g[y] - g[x])) { get(...s).forEach((v, q) => { b[q] += v * (left - g[j]); }); left = g[j]; s = s.with(j, 1); } get(...s).forEach((v, q) => { b[q] += v * left; });
+    tri += far(a, want) / count; tet += far(b, want) / count; worst = Math.max(worst, far(a, want));
+  }
+  console.log(`engine ok: a table of 33 is off by ${(tri * 255).toFixed(2)} (trilinear, ${(worst * 255).toFixed(1)} at most), ${(tet * 255).toFixed(2)} (tetrahedral) of 255`);
+  assert.ok(tri * 255 < 1);
+  // in the plan, and in the file for the camera
+  const { gradePlan, wholeLook, WATCH } = await import('../grade.js'), { fresh, addLayer } = await import('../timeline.js'), { match, boxArea, parseCube, colour } = await import('../color.js'), edit = fresh(10);
+  addLayer(edit, 0, 10, { pro: { ev: 1, near: 50, lo: 40, nc: 30 }, window: { shape: 'box', x: 0.5, y: 0.5, w: 40, h: 20, turn: 0, soft: 10, op: 'sub', also: [{ shape: 'round', x: 0.5, y: 0.5, w: 60, h: 40, turn: 0, soft: 40 }] }, cover: 60 }); addLayer(edit, 0, 10, { pro: { sat: 20 } }); addLayer(edit, 0, 10, { space: { tone: 'aces' }, contrast: 10 });
+  const plan = gradePlan(edit, null, true, ['plain', 'log']), [a, b, c] = plan.lights;
+  assert.deepEqual([plan.lights.length, plan.spans.length, a.quiet, a.cover, a.window.points.length, a.window.also[0].w, Object.keys(a.near), a.near.log.length, Object.keys(b.pro), Object.keys(c.shown)], [3, 1, [0, 0.3], 0.6, 4, 0.6, ['plain', 'log'], 3, ['plain', 'log'], ['plain', 'log']]);
+  assert.ok(plan.lights.flatMap(l => [...Object.values(l.pro || {}), ...Object.values(l.shown || {}), ...Object.values(l.near || {}).flat()]).every(k => plan.cubes[k]), 'every table is there');
+  const look = wholeLook(edit, 1, true); assert.ok(far(look.rule([0.5, 0.5, 0.5]), colour(E.shown({ tone: 'aces' }, 'log')(E.graded({ sat: 20 }, 'log')([0.5, 0.5, 0.5])), { contrast: 10 })) < 1e-9); assert.deepEqual(look.left, ['Mask']);
+  const old = fresh(10); addLayer(old, 0, 10, { contrast: 20 }); assert.ok(!('lights' in gradePlan(old)), 'an edit without the engine is sent as before');
+  assert.ok(match([0.2, 0.2, 0.2], { light: [0, 40] }) === 1 && match([0.9, 0.9, 0.9], { light: [0, 40] }) === 0, 'by light'); assert.ok(far(boxArea({ w: 50, h: 50, turn: 90 })[0], [0.25 * 16 / 9, -0.25 * 9 / 16]) < 1e-9, 'a turned box keeps its sides');
+  assert.deepEqual([WATCH.clip([1, 0.5, 0.5]), WATCH.clip([0, 0, 0])], [[1, 0.1, 0.1], [0.1, 0.3, 1]]);
+  const one1 = parseCube('LUT_1D_SIZE 3\n0 0 0\n0.25 0.5 0.75\n1 1 1\n'); assert.ok(far(colour([0.5, 0.5, 0.5], {}, one1), [0.25, 0.5, 0.75]) < 1e-3, 'a LUT of three curves');
+  const S = await import('../scopes.js'), seen = S.count([255, 255, 255, 255, 0, 0, 0, 255, 128, 128, 128, 255, 200, 10, 10, 255]); assert.deepEqual([seen.high, seen.low, seen.r[200], seen.y[128]], [0.25, 0.25, 1, 1]); assert.ok(far(S.chromaOf(0.5, 0.5, 0.5), [0, 0]) < 1e-12);
+  console.log('engine in the plan ok');
+}

@@ -4,9 +4,9 @@ import CoreImage
 import Foundation
 import VideoToolbox
 
-struct Job: Decodable { let name: String, plan: Plan }
+struct Job: Decodable { let name: String, plan: Plan, kind: String?, dots: [[[Double]]]? }
 setvbuf(stdout, nil, _IONBF, 0)
-let args = CommandLine.arguments, jobs = try JSONDecoder().decode([Job].self, from: Data(contentsOf: URL(fileURLWithPath: args[1])))
+let args = CommandLine.arguments, everything = try JSONDecoder().decode([Job].self, from: Data(contentsOf: URL(fileURLWithPath: args[1]))), jobs = everything.filter { $0.dots == nil }
 let photo = CIImage(contentsOf: URL(fileURLWithPath: args[2]), options: [.colorSpace: NSNull()])!, folder = URL(fileURLWithPath: args[3])
 let sRGB = CGColorSpace(name: CGColorSpace.sRGB)!
 func keep(_ image: CIImage, _ name: String) throws { // the values as they are
@@ -32,6 +32,21 @@ for (n, job) in jobs.enumerated() {
     if let i = ["xoa nen xanh", "xoa nen trang", "nen"].firstIndex(of: job.name) { edges = face.transformed(by: CGAffineTransform(translationX: Double(i) * 700 - 150, y: -1020)).composited(over: edges) }
 }
 try keep(all, "paint.png"); try keep(faces, "face.png"); try keep(edges, "edge.png")
+
+// known colours through whole plans, against what the page works out (wholeLook() in grade.js)
+for job in everything {
+    guard let dots = job.dots else { continue }
+    var worst = 0.0, sum = 0.0
+    for d in dots {
+        let painter = Painter(job.plan), flat = CIImage(color: CIColor(red: d[0][0], green: d[0][1], blue: d[0][2])).cropped(to: CGRect(x: 0, y: 0, width: 1080, height: 1920))
+        painter.logged = job.kind == "log"
+        var got = [Float](repeating: 0, count: 4)
+        ink.render(painter.frame(1, shot: 0, picture: flat, code: job.kind == "log" ? .log : job.kind == "hlg" ? .hlg : .plain), toBitmap: &got, rowBytes: 16, bounds: CGRect(x: 540, y: 960, width: 1, height: 1), format: .RGBAf, colorSpace: nil)
+        for k in 0..<3 { let far = abs(Double(got[k]) - d[1][k]) * 255; worst = max(worst, far); sum += far }
+    }
+    print("known", job.name.prefix(90), String(format: "off by %.2f on average, %.2f at most of 255", sum / Double(dots.count * 3), worst))
+}
+print("filters:", ["CIEdgePreserveUpsampleFilter", "CINoiseReduction", "CILuminosityBlendMode"].map { "\($0) \(CIFilter(name: $0) == nil ? "MISSING" : "there")" }.joined(separator: ", "))
 
 // a recording with known values, tagged like those of the iPhone
 func four(_ v: OSType) -> String { String(bytes: [24, 16, 8, 0].map { UInt8(v >> $0 & 255) }, encoding: .ascii) ?? "?" }
