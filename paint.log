@@ -1,0 +1,69 @@
+0 goc 20 ms a frame
+1 glow 13 ms a frame
+2 glow xanh 13 ms a frame
+3 halation 11 ms a frame
+4 suong 12 ms a frame
+5 vien 9 ms a frame
+6 da 116 ms a frame
+7 da vung 110 ms a frame
+8 xoa nen xanh 89 ms a frame
+9 xoa nen trang 112 ms a frame
+10 di theo 32 ms a frame
+11 duong ve 15 ms a frame
+12 khoanh vung 14 ms a frame
+13 nguoi 108 ms a frame
+14 nen 123 ms a frame
+15 nen den trang 104 ms a frame
+16 nen nhoe 138 ms a frame
+17 tron 19 ms a frame
+18 dai 13 ms a frame
+19 hut 13 ms a frame
+20 hut vung 11 ms a frame
+21 pro ev +1 11 ms a frame
+22 pro sang toi 9 ms a frame
+23 pro sang toi vung 20 ms a frame
+24 khu nhieu 17 ms a frame
+25 aces 10 ms a frame
+26 agx 30 ms a frame
+27 hop tru tron 21 ms a frame
+28 pro trong mask 15 ms a frame
+29 theo do sang 15 ms a frame
+30 hat to 11 ms a frame
+known plain {"pro":{"ev":0.5,"con":20,"sat":20,"kel":20}} off by 0.11 on average, 0.37 at most of 255
+known plain {"pro":{"wheels":{"dark":[0.3,-0.2,0.1,0],"gain":[0,0.2,0.1,0]},"curves":{"all":[[0, off by 0.18 on average, 0.45 at most of 255
+known log {"pro":{"ev":1,"hi":-40,"lo":30,"vib":40}} off by 0.26 on average, 0.71 at most of 255
+known log {"pro":{"ev":-1},"log":{"mode":"on","ev":20}} off by 0.25 on average, 0.70 at most of 255
+known log {"space":{"tone":"aces"},"pro":{"sat":30}} off by 0.23 on average, 0.72 at most of 255
+known log {"space":{"tone":"agx"}} off by 0.13 on average, 0.64 at most of 255
+known hlg {"space":{"tone":"film"}} off by 0.18 on average, 0.34 at most of 255
+known plain {"pro":{"hi":-80,"lo":80,"near":100}} off by 0.62 on average, 1.56 at most of 255
+known log {"pro":{"ev":0.5,"hi":-60,"lo":60,"near":100,"sat":20}} off by 0.38 on average, 0.87 at most of 255
+filters: CIEdgePreserveUpsampleFilter there, CINoiseReduction there, CILuminosityBlendMode there
+ink key LogTransferFunction = com.apple.rec2020.apple-log
+IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+apcn-log.mov: apcn ColorPrimaries=ITU_R_2020 TransferFunction=- LogTransferFunction=com.apple.rec2020.apple-log YCbCrMatrix=ITU_R_2020 BitsPerComponent=12 | taken as log deep
+  as it comes: 0.000 0.110 0.223 0.333 0.443 0.556 0.667 0.776 0.889 1.000 | shades of the ramp 87 | hvc1 ColorPrimaries=ITU_R_709_2 TransferFunction=ITU_R_709_2 LogTransferFunction=- YCbCrMatrix=ITU_R_709_2 BitsPerComponent=10 1.4 s
+  delog: 0.000 0.000 0.113 0.212 0.345 0.521 0.718 0.874 0.965 1.000 | shades of the ramp 136 | hvc1 ColorPrimaries=ITU_R_709_2 TransferFunction=ITU_R_709_2 LogTransferFunction=- YCbCrMatrix=ITU_R_709_2 BitsPerComponent=10 0.7 s
+  2 stops up: 0.000 0.000 0.223 0.408 0.615 0.807 0.929 0.987 1.000 1.000 | shades of the ramp 149 | hvc1 ColorPrimaries=ITU_R_709_2 TransferFunction=ITU_R_709_2 LogTransferFunction=- YCbCrMatrix=ITU_R_709_2 BitsPerComponent=10 0.9 s
+  wanted of delog: 0.000 0.000 0.113 0.212 0.346 0.522 0.718 0.875 0.963 1.000 (nearest points of the table)
+hvc1-log.mov: hvc1 ColorPrimaries=ITU_R_2020 TransferFunction=- LogTransferFunction=com.apple.rec2020.apple-log YCbCrMatrix=ITU_R_2020 BitsPerComponent=10 | taken as log deep
+  as it comes: 0.000 0.110 0.223 0.333 0.443 0.556 0.667 0.776 0.889 1.000 | shades of the ramp 87 | hvc1 ColorPrimaries=ITU_R_709_2 TransferFunction=ITU_R_709_2 LogTransferFunction=- YCbCrMatrix=ITU_R_709_2 BitsPerComponent=10 0.8 s
+  delog: 0.000 0.000 0.113 0.212 0.345 0.521 0.718 0.874 0.965 1.000 | shades of the ramp 132 | hvc1 ColorPrimaries=ITU_R_709_2 TransferFunction=ITU_R_709_2 LogTransferFunction=- YCbCrMatrix=ITU_R_709_2 BitsPerComponent=10 0.6 s
+  2 stops up: 0.000 0.000 0.223 0.408 0.615 0.807 0.929 0.987 1.000 1.000 | shades of the ramp 146 | hvc1 ColorPrimaries=ITU_R_709_2 TransferFunction=ITU_R_709_2 LogTransferFunction=- YCbCrMatrix=ITU_R_709_2 BitsPerComponent=10 0.7 s
+  wanted of delog: 0.000 0.000 0.113 0.212 0.346 0.522 0.718 0.875 0.963 1.000 (nearest points of the table)
+hvc1-hlg.mov: hvc1 ColorPrimaries=ITU_R_2020 TransferFunction=ITU_R_2100_HLG LogTransferFunction=- YCbCrMatrix=ITU_R_2020 BitsPerComponent=10 | taken as hlg deep
+  as it comes: 0.000 0.096 0.192 0.275 0.349 0.421 0.516 0.639 0.798 0.999 | shades of the ramp 53 | hvc1 ColorPrimaries=ITU_R_709_2 TransferFunction=ITU_R_709_2 LogTransferFunction=- YCbCrMatrix=ITU_R_709_2 BitsPerComponent=10 0.7 s
+  delog: 0.000 0.000 0.087 0.158 0.227 0.315 0.455 0.670 0.895 1.000 | shades of the ramp 64 | hvc1 ColorPrimaries=ITU_R_709_2 TransferFunction=ITU_R_709_2 LogTransferFunction=- YCbCrMatrix=ITU_R_709_2 BitsPerComponent=10 0.8 s
+  2 stops up: 0.000 0.000 0.171 0.307 0.436 0.572 0.744 0.906 0.993 1.000 | shades of the ramp 101 | hvc1 ColorPrimaries=ITU_R_709_2 TransferFunction=ITU_R_709_2 LogTransferFunction=- YCbCrMatrix=ITU_R_709_2 BitsPerComponent=10 0.7 s
+light of grey card 0.18004234496734506 table made in 27 ms
+follow face: a face true, 21 points in 2.1 s, off by 6 points of 1080 on average, 14 at worst, size 0.988 to 0.9957
+follow patch: a face false, 21 points in 1.4 s, off by 30 points of 1080 on average, 45 at worst, size 1.0075 to 1.1166
+from CapCut: 1080×1920, 29.97 hình/giây, 27 Mbps
+  ours: 1080×1920, 29.97 hình/giây, 39 Mbps, 10-bit | 44 frames, then 44 | 46.3 47.9 48.9 dB, lighter by -0.36 -0.30 -0.30 of 255 | 0.4 s
+  ready-made: 1080×1920, 29.97 hình/giây, 8 Mbps | 44 frames, then 44 | 43.0 42.7 44.4 dB, lighter by -0.32 -0.27 -0.29 of 255 | 0.5 s
+from CapCut: 1080×1920, 30 hình/giây, 102 Mbps
+  ours: 1080×1920, 30 hình/giây, 55 Mbps, 10-bit | 44 frames, then 44 | 42.2 47.6 46.4 dB, lighter by -0.36 -0.30 -0.30 of 255 | 0.5 s
+  ready-made: 1080×1920, 30 hình/giây, 9 Mbps | 44 frames, then 44 | 41.0 42.6 41.7 dB, lighter by -0.31 -0.28 -0.29 of 255 | 0.5 s
+from CapCut: 2160×3840, 30 hình/giây, 65 Mbps
+  ours: 2160×3840, 30 hình/giây, 86 Mbps, 10-bit | 44 frames, then 44 | 47.8 47.5 49.3 dB, lighter by -0.35 -0.30 -0.30 of 255 | 1.2 s
+  ready-made: 2160×3840, 30 hình/giây, 9 Mbps | 44 frames, then 44 | 44.4 42.7 45.1 dB, lighter by -0.34 -0.29 -0.31 of 255 | 1.4 s

@@ -1,0 +1,93 @@
+Film.swift:62:9: warning: stored property 'requiredSourceTrackIDs' of 'Sendable'-conforming class 'Stretch' has non-Sendable type '[NSValue]?'
+ 60 | final class Stretch: NSObject, AVVideoCompositionInstructionProtocol {
+ 61 |     let timeRange: CMTimeRange, enablePostProcessing = false, containsTweening = true, passthroughTrackID = kCMPersistentTrackID_Invalid
+ 62 |     let requiredSourceTrackIDs: [NSValue]?
+    |         `- warning: stored property 'requiredSourceTrackIDs' of 'Sendable'-conforming class 'Stretch' has non-Sendable type '[NSValue]?'
+ 63 |     let shot: Int, track: CMPersistentTrackID?, turn: CGAffineTransform, painter: Painter, live: Bool, code: Code
+ 64 | 
+
+Swift.Optional:1:21: note: generic enum 'Optional' does not conform to the 'Sendable' protocol
+1 | @frozen public enum Optional<Wrapped> : ~Copyable, ~Escapable where Wrapped : ~Copyable, Wrapped : ~Escapable {
+  |                     `- note: generic enum 'Optional' does not conform to the 'Sendable' protocol
+2 |     case none
+3 |     case some(Wrapped)
+
+Film.swift:75:9: warning: sendability of function types in property 'sourcePixelBufferAttributes' does not match requirement in protocol 'AVVideoCompositing'; this is an error in the Swift 6 language mode
+ 73 |     class var takes: [OSType] { [kCVPixelFormatType_32BGRA] }
+ 74 |     class var gives: OSType { kCVPixelFormatType_32BGRA }
+ 75 |     var sourcePixelBufferAttributes: [String: Any]? { [kCVPixelBufferPixelFormatTypeKey as String: Self.takes, kCVPixelBufferMetalCompatibilityKey as String: true] }
+    |         `- warning: sendability of function types in property 'sourcePixelBufferAttributes' does not match requirement in protocol 'AVVideoCompositing'; this is an error in the Swift 6 language mode
+ 76 |     var requiredPixelBufferAttributesForRenderContext: [String: Any] { [kCVPixelBufferPixelFormatTypeKey as String: Self.gives, kCVPixelBufferMetalCompatibilityKey as String: true] }
+ 77 |     private let queue = DispatchQueue(label: "film", qos: .userInteractive)
+
+/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVVideoCompositing.h:123:91: note: expected sendability to match requirement here
+121 | ///
+122 | /// Missing attributes will be set by the composition engine to values allowing the best performance. This property is queried once before any composition request is sent to the compositor. Changing source buffer attributes afterwards is not supported.
+123 | @property (nonatomic, readonly, nullable) NSDictionary<NSString *, id> NS_SWIFT_SENDABLE *sourcePixelBufferAttributes;
+    |                                                                                           `- note: expected sendability to match requirement here
+124 | 
+125 | /// Indicates the pixel buffer attributes required by the video compositor for new buffers that it creates for processing.
+
+Film.swift:76:9: warning: sendability of function types in property 'requiredPixelBufferAttributesForRenderContext' does not match requirement in protocol 'AVVideoCompositing'; this is an error in the Swift 6 language mode
+ 74 |     class var gives: OSType { kCVPixelFormatType_32BGRA }
+ 75 |     var sourcePixelBufferAttributes: [String: Any]? { [kCVPixelBufferPixelFormatTypeKey as String: Self.takes, kCVPixelBufferMetalCompatibilityKey as String: true] }
+ 76 |     var requiredPixelBufferAttributesForRenderContext: [String: Any] { [kCVPixelBufferPixelFormatTypeKey as String: Self.gives, kCVPixelBufferMetalCompatibilityKey as String: true] }
+    |         `- warning: sendability of function types in property 'requiredPixelBufferAttributesForRenderContext' does not match requirement in protocol 'AVVideoCompositing'; this is an error in the Swift 6 language mode
+ 77 |     private let queue = DispatchQueue(label: "film", qos: .userInteractive)
+ 78 |     private static let lock = NSLock()
+
+/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVVideoCompositing.h:130:81: note: expected sendability to match requirement here
+128 | ///
+129 | /// This property is queried once before any composition request is sent to the compositor. Changing required buffer attributes afterwards is not supported.
+130 | @property (nonatomic, readonly) NSDictionary<NSString *, id> NS_SWIFT_SENDABLE *requiredPixelBufferAttributesForRenderContext;
+    |                                                                                 `- note: expected sendability to match requirement here
+131 | 
+132 | /// Called to notify the custom compositor that a composition will switch to a different render context
+
+Film.swift:282:78: warning: capture of 'job' with non-Sendable type 'AVAssetExportSession' in a '@Sendable' closure; this is an error in the Swift 6 language mode [#SendableClosureCaptures]
+280 |         let watch = Task { while !Task.isCancelled { told(Double(job.progress)); try? await Task.sleep(for: .milliseconds(200)) } }
+281 |         defer { watch.cancel() }
+282 |         await withTaskCancellationHandler { await job.export() } onCancel: { job.cancelExport() }
+    |                                                                              `- warning: capture of 'job' with non-Sendable type 'AVAssetExportSession' in a '@Sendable' closure; this is an error in the Swift 6 language mode [#SendableClosureCaptures]
+283 |         if job.status == .cancelled { throw CancellationError() }
+284 |         if job.status != .completed { throw job.error ?? Trouble("iPhone dừng xuất giữa chừng.") }
+
+/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneSimulator.platform/Developer/SDKs/iPhoneSimulator26.5.sdk/System/Library/Frameworks/AVFoundation.framework/Headers/AVAssetExportSession.h:159:12: note: class 'AVAssetExportSession' does not conform to the 'Sendable' protocol
+157 | NS_SWIFT_NONSENDABLE
+158 | API_AVAILABLE(macos(10.7), ios(4.0), tvos(9.0), visionos(1.0)) API_UNAVAILABLE(watchos)
+159 | @interface AVAssetExportSession : NSObject
+    |            `- note: class 'AVAssetExportSession' does not conform to the 'Sendable' protocol
+160 | {
+161 | @private
+
+[#SendableClosureCaptures]: <https://docs.swift.org/compiler/documentation/diagnostics/sendable-closure-captures>
+/Users/runner/work/Cap-nhanh/Cap-nhanh/sim/CapNhanh.app/Frameworks/whisper.framework: replacing existing signature
+/Users/runner/work/Cap-nhanh/Cap-nhanh/sim/CapNhanh.app: replacing existing signature
+app.capnhanh.ios: 9970
+com.apple.Preferences: 11898
+app.capnhanh.ios: 9970
+/Users/runner/Library/Developer/CoreSimulator/Devices/FE35E0E6-E9D0-43D9-B622-8DC82794E7D8/data/Containers/Data/Application/740A75EB-6E7E-44E1-B484-6FCC30713B84/Documents:
+total 51256
+drwxr-xr-x  7 runner  staff       224 Jan  2 10:16 .
+drwxr-xr-x@ 7 runner  staff       224 Jan  2 10:03 ..
+-rw-r--r--  1 runner  staff    380431 Jan  2 10:09 out.jpg
+-rw-r--r--  1 runner  staff  25852051 Jan  2 10:14 out.mp4
+-rw-r--r--@ 1 runner  staff      6764 Jan  2 10:16 probe.log
+drwxr-xr-x  3 runner  staff        96 Jan  2 10:14 projects
+drwxr-xr-x@ 7 runner  staff       224 Jan  2 10:06 videos
+
+/Users/runner/Library/Developer/CoreSimulator/Devices/FE35E0E6-E9D0-43D9-B622-8DC82794E7D8/data/Containers/Data/Application/740A75EB-6E7E-44E1-B484-6FCC30713B84/Documents/projects:
+total 48
+drwxr-xr-x  3 runner  staff     96 Jan  2 10:14 .
+drwxr-xr-x  7 runner  staff    224 Jan  2 10:16 ..
+-rw-r--r--  1 runner  staff  21695 Jan  2 10:14 41c737be18c29c6494911221b607bd3ea46babc8482040cc37474eb137d22e8e.json
+
+/Users/runner/Library/Developer/CoreSimulator/Devices/FE35E0E6-E9D0-43D9-B622-8DC82794E7D8/data/Containers/Data/Application/740A75EB-6E7E-44E1-B484-6FCC30713B84/Documents/videos:
+total 15672
+drwxr-xr-x@ 7 runner  staff      224 Jan  2 10:06 .
+drwxr-xr-x  7 runner  staff      224 Jan  2 10:16 ..
+-rw-r--r--  1 runner  staff   413395 Jan  2 10:06 30e37b50f13ce5381acfcf4f62d2898837a6888aa3f2024ca156e2b8e5d04cb4.jpg
+-rw-r--r--  1 runner  staff  7245894 Jan  2 10:00 41c737be18c29c6494911221b607bd3ea46babc8482040cc37474eb137d22e8e.mp4
+-rw-r--r--  1 runner  staff    87548 Jan  2 10:06 fd2fc5e0b9a06966533a827fee78f49b0a746c7a1b5347a5bbe665e77eeaffe9.wav
+-rw-r--r--  1 runner  staff      505 Jan  2 10:06 list.json
+-rw-r--r--  1 runner  staff   229788 Jan  2 10:03 say.wav

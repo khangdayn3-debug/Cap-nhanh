@@ -1,0 +1,145 @@
+{"secure":true,"page":"440x956","top":"0px"}
+SHOT home
+load 2 at 0.0 play false: begins
+load 2 at 0.0 play false: waits
+load 2 at 0.0 play false: ready
+load 2 at 0.0 play false: shown
+SHOT imported
+SHOT speech
+asked /api/transcribe with 512060 bytes
+asked /api/direct with 133 bytes
+captions after 698 ms, 4
+played 3.00 s in 3.00 s, page 43 fps
+stopped at 4.31
+SHOT played
+SHOT away
+SHOT back
+load 3 at 4.0 play false: begins
+load 3 at 4.0 play false: waits
+load 3 at 4.0 play false: ready
+load 4 at 3.25 play true: begins
+load 4 at 3.25 play true: waits
+load 3 at 4.0 play false: shown
+load 4 at 3.25 play true: ready
+load 4 at 3.25 play true: shown
+transition played from 0:03,2 to 0:04,7 after 4929 ms
+SHOT push
+load 5 at 11.5 play false: begins
+load 5 at 11.5 play false: waits
+load 5 at 11.5 play false: ready
+load 5 at 11.5 play false: shown
+load 6 at 10.75 play true: begins
+load 6 at 10.75 play true: waits
+load 6 at 10.75 play true: ready
+load 6 at 10.75 play true: shown
+transition played from 0:10,7 to 0:12,2 after 3350 ms
+load 7 at 1.5 play false: begins
+load 7 at 1.5 play false: waits
+load 7 at 1.5 play false: ready
+load 8 at 0.7749999999999999 play true: begins
+load 8 at 0.7749999999999999 play true: waits
+load 7 at 1.5 play false: shown
+load 8 at 0.7749999999999999 play true: ready
+load 8 at 0.7749999999999999 play true: shown
+transition played from 0:00,7 to 0:02,2 after 3350 ms
+load 9 at 7.0 play false: begins
+load 9 at 7.0 play false: waits
+load 10 at 6.325 play true: begins
+load 10 at 6.325 play true: waits
+load 10 at 6.325 play true: ready
+load 10 at 6.325 play true: shown
+transition played from 0:06,3 to 0:07,7 after 4479 ms
+load 11 at 7.713954667 play false: begins
+load 11 at 7.713954667 play false: waits
+asked /api/sound with 149 bytes
+load 11 at 7.713954667 play false: ready
+load 12 at 7.713954667 play false: begins
+load 12 at 7.713954667 play false: waits
+main 0.00+1.47 1.50+2.47 4.00+2.97 7.00+4.47 11.50+2.97 14.50+0.47 | fx 0.00+0.25 2.40+0.37 3.52+0.97 5.40+0.37 8.40+0.27 9.83+0.88 14.40+0.37 0:15
+load 11 at 7.713954667 play false: shown
+load 12 at 7.713954667 play false: ready
+SHOT photo
+load 12 at 7.713954667 play false: shown
+sound added: sample 
+SHOT sounds
+SHOT adjust
+SHOT filter
+picked rgb(171, 161, 166)
+SHOT mask
+drawn mask: a line
+without colours: another picture, back again: yes
+following: Vùng đang chạy theo vật. Nếu cắt hay dời đoạn sau đó thì bấm Bám lại. Bám lại Chưa dùng được AI, đang chọn tiếng theo từ khóa.
+SHOT panel
+layers 1, after deleting 1
+SHOT ground
+delog: Delog Apple Log → Rec.709 (15 Pro Max), dials 4, off again: as before
+SHOT log
+like a picture: Theo ảnh 1, another picture, Đã tạo màu theo ảnh. Kéo Độ mạnh LUT để tăng giảm.Chưa dùng được AI, đang chọn tiếng theo từ khóa.
+SHOT like
+SHOT pro
+a stop and a half: another picture, back at rest: as before
+ACES 2.0: another picture
+scope: 239 shades
+SHOT scope
+SHOT preset
+SHOT tints
+advice, sent: cells 168.7 158.4 150.6 | 174.6 146.8 118.8 | 184.9 172.1 162.1 | 172.5 100.6 78.5 | 81.5 49.5 39.8 | 181.0 127.2 111.7 | 187.3 92.4 80.3 | 188.5 111.0 95.5 | 77.9 47.8 43.0
+advice, seen: cells 168.8 158.6 150.6 | 174.4 146.9 118.6 | 184.6 172.1 161.8 | 172.0 100.6 78.3 | 81.4 49.7 39.7 | 180.9 127.5 111.7 | 187.1 92.4 80.0 | 188.2 111.0 95.2 | 77.9 47.8 42.8
+advice: 2 pictures of 1080x1920, 372 KB; Màu thường, chưa xác minh: file không mang nhãn log hay HDR nên app hiển thị như Rec.709; app không tự kiểm được file có phải log mất nhãn hay không.
+clipboard: 0 letters, 2 pictures
+clipboard: 6301 letters, 0 pictures
+SHOT advice
+advice refused: pro.ev (Phơi sáng (EV)): 99 vượt giới hạn, chỉ nhận từ -5 đến 5. / mask: app không có nhóm này.
+SHOT advised
+SHOT applied
+load 13 at 13.0 play false: begins
+load 13 at 13.0 play false: waits
+load 13 at 13.0 play false: ready
+load 13 at 13.0 play false: shown
+advice: another picture, undone: as before
+load 14 at 13.0 play false: begins
+load 14 at 13.0 play false: waits
+load 14 at 13.0 play false: ready
+load 14 at 13.0 play false: shown
+advice again: the same picture
+keyframes 2, zoom 180
+SHOT keys
+load 15 at 4.0 play false: begins
+load 15 at 4.0 play false: waits
+load 16 at 4.0 play false: begins
+load 16 at 4.0 play false: waits
+after undo: keyframes 0, length kept
+load 17 at 4.0 play false: begins
+load 17 at 4.0 play false: waits
+1:1 frame 440x440
+SHOT square
+load 17 at 4.0 play false: ready
+load 17 at 4.0 play false: shown
+load 18 at 4.0 play false: begins
+load 18 at 4.0 play false: waits
+load 18 at 4.0 play false: ready
+SHOT full
+load 18 at 4.0 play false: shown
+2160×3840. Video gốc không tới 4K: chữ nét hơn, hình không nét thêm. / 1080×1920. Hợp với video này. Nhẹ và nhanh hơn.
+SHOT size
+advice before the export: 0.6 → 0, 20 → 0, 8 → 0, 20 → 0; cells 208.6 191.7 173.6 | 209.8 175.6 128.3 | 221.3 206.0 185.4 | 198.3 116.4 78.6 | 97.6 56.5 39.7 | 213.0 148.3 120.1 | 220.5 104.0 79.3 | 221.7 125.2 98.4 | 92.5 53.8 44.8
+Xong, 25.9 MB (1080×1920, 30 hình/giây, 14 Mbps, 10-bit) after 247.4 s; Đang xuất 0%, giữ app mở / Đang xuất 3%, giữ app mở / Đang xuất 6%, giữ app mở
+SHOT done
+Đã lưu vào Ảnh.
+saved: 0:12Ngày trước thì mình có một cái lối tư duy…2/1 10:14 · 7 MB picture true
+asked /api/sound with 149 bytes
+load 20 at 0.0 play false: begins
+load 20 at 0.0 play false: waits
+load 20 at 0.0 play false: ready
+load 20 at 0.0 play false: shown
+opened again: main 0.00+1.47 1.50+2.47 4.00+2.97 7.00+4.47 11.50+2.97 14.50+0.47 | fx 0.00+0.25 2.40+0.37 3.52+0.97 5.40+0.37 8.40+0.27 9.83+0.88 14.40+0.37 0:15 thumbs 25
+SHOT again
+advice after opening again: 0.6 → 0, 20 → 0, 8 → 0, 20 → 0; cells 208.6 191.7 173.6 | 209.8 175.6 128.3 | 221.3 206.0 185.4 | 198.3 116.4 78.6 | 97.6 56.5 39.7 | 213.0 148.3 120.1 | 220.5 104.0 79.3 | 221.7 125.2 98.4 | 92.5 53.8 44.8
+wits "{\"ear\":true}", 7.05 s of speech
+silence from 2.29 to 4.52
+heard in 78.4 s: Muốn 0.00-0.26 | đi 0.26-0.44 | xa 0.44-0.72 | thì 0.72-0.98 | phải 0.98-1.30 | đi 1.30-1.56 | cùng 1.56-1.82 | nhau. 1.82-2.24 | Kiếm 4.52-4.72 | được 4.72-4.94 | 5 4.94-5.24 | tỷ 5.24-5.48 | là 5.48-5.72 | hạnh 5.72-6.00 | phúc 6.00-6.26 | rồi 6.26-6.56 | đó. 6.56-6.92
+think failed: Error Domain=FoundationModels.LanguageModelSession.GenerationError Code=-1 "(null)" UserInfo={NSMultipleUnderlyingErrorsKey=(
+    "Error Domain=ModelManagerServices.ModelManagerError Code=1026 \"(null)\" UserInfo={NSMultipleUnderlyingErrorsKey=(\n)}"
+)}
+thinking failed: Error: Không thể hoàn tất tác vụ. (Lỗi FoundationModels.LanguageModelSession.GenerationError -1.)
+PROBE done
