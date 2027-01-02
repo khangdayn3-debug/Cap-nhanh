@@ -53,7 +53,7 @@ function table(key, make) {
     const bytes = new Uint8Array(make().buffer);
     let text = '';
     for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    if (made.size > 16) made.delete(made.keys().next().value);
+    if (made.size > 32) made.delete(made.keys().next().value);
     made.set(key, btoa(text));
   }
   return made.get(key);

@@ -216,10 +216,10 @@ export const toLight = (rgb, code) => { const [of, , space] = CODES[code]; retur
 export const fromLight = (x, code) => { const [, of, space] = CODES[code]; return act(ways('ap1', space), x).map(of); };
 /** A layer on a file of this kind: its values in, the same kind of values out. */
 export function graded(p, code) { const rule = layer(p); return rgb => fromLight(rule(toLight(rgb, code)), code); }
-/** The same when its highlights and shadows go by their neighbourhood: three tables. How far the light of a place is pushed (grey, 0.5 is not at all, 8 stops from end to end); the picture as ACEScct, on which a push is a sum; the rest, back to the file's values. */
+/** The same when its highlights and shadows go by their neighbourhood: three tables. How far the light of a place is pushed (grey, 0.5 is not at all, 8 stops from end to end); the picture in stops, 18 of them from 0 to 1, on which a push is a sum; the rest, back to the file's values. Light below the lowest stop, which is black and noise, ends there. */
 export function gradedNear(p, code) {
   const rest = layer(p, true);
-  return [rgb => Array(3).fill(push(p, stops(toLight(rgb, code)) + (p.ev || 0)) / 8 + 0.5), rgb => toLight(rgb, code).map(toCct), v => fromLight(rest(v.map(fromCct)), code)];
+  return [rgb => Array(3).fill(push(p, stops(toLight(rgb, code)) + (p.ev || 0)) / 8 + 0.5), rgb => toLight(rgb, code).map(x => (Math.log2(Math.max(x, 2 ** -12)) + 12) / 18), v => fromLight(rest(v.map(s => 2 ** (s * 18 - 12))), code)];
 }
 /** The whole way to the screen for a file of this kind: `space` is { in, tone } as chosen, `log` the dials of Delog, -1 to 1. */
 export function shown(space, code, { ev = 0, warm = 0, green = 0, bite = 0 } = {}) {

@@ -545,7 +545,7 @@ console.log('keyframes ok');
   for (const [t] of E.TONES) { let last = -1; for (let i = 0; i <= 60; i++) { const g = 0.18 * 2 ** ((i - 40) / 4), y = E.toned([g, g, g], t, 12.03); assert.ok(y[0] >= last - 1e-4 && y[0] <= 1 && far(y, [y[0], y[0], y[0]]) < 3e-3, `tone mapping ${t}: steady and grey`); last = y[0]; } }
   const { developed, tableFor } = await import('../color.js'); assert.ok(some.every(c => far(E.shown({ tone: 'film' }, 'log', { ev: 0.3, warm: 0.2 })(c), developed(c, 'log', { ev: 0.3, warm: 0.2 })) < 2e-3), 'Film is the curve of Delog');
   // highlights and shadows by the neighbourhood: where that is the place itself, the same picture
-  const p = { ev: 0.5, hi: -60, lo: 70, near: 100, sat: 20 }, [push, into, back] = E.gradedNear(p, 'log'); for (const c of some.slice(1)) assert.ok(far(back(into(c).map((v, i) => v + (push(c)[i] - 0.5) * 8 / 17.52)), E.graded(p, 'log')(c)) < 2e-2, 'the three tables make the one');
+  const p = { ev: 0.5, hi: -60, lo: 70, near: 100, sat: 20 }, [push, into, back] = E.gradedNear(p, 'log'); for (const c of some.slice(1)) assert.ok(far(back(into(c).map((v, i) => v + (push(c)[i] - 0.5) * 8 / 18)), E.graded(p, 'log')(c)) < 1e-6, 'the three tables make the one');
   // what a table of 33 points loses, both ways of looking between them
   const rule = E.graded({ ev: 0.7, con: 25, sat: 20, kel: 15, lo: 30 }, 'log'), n = 33, t = tableFor(rule, n); let tri = 0, tet = 0, worst = 0, seed = 5; const any = () => (seed = seed * 16807 % 2147483647) / 2147483647, count = 3000;
   for (let i = 0; i < count; i++) {

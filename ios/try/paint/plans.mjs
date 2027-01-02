@@ -27,5 +27,5 @@ process.stdout.write(JSON.stringify([...Object.entries(all).map(([name, { $show,
   const edit = fresh(10);
   addLayer(edit, 0, 10, color);
   const { rule } = kind === 'hlg' ? { rule: shown(color.space, 'hlg') } : wholeLook(edit, 1, kind === 'log');
-  return { name: kind + ' ' + JSON.stringify(color), kind, plan: planOf(edit, null, [kind]), dots: DOTS.map(c => [c, rule(c)]) };
+  return { name: kind + ' ' + JSON.stringify(color), kind, plan: planOf(edit, null, [kind]), dots: DOTS.slice(color.pro?.near && kind === 'log' ? 1 : 0).map(c => [c, rule(c)]) };
 })]));

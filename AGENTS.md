@@ -16,6 +16,7 @@ App là một trang web (JavaScript thuần + Vite, không framework) chạy tro
 - Mask đường vẽ (`window.shape: 'line'`): trang giữ vài điểm quanh tâm, `lineArea` trong `color.js` dựng đường bao rồi `ios/Look.swift` chỉ việc tô. Thao tác chạm nằm trong `grade.js`.
 - Thanh trượt trong các bảng được tô từ số 0 bằng `lit()` trong `main.js`.
 - `color.js`: toán màu. `grade.js`: bảng Chỉnh màu và kế hoạch màu gửi sang Swift. `presets.js`: preset. `like.js`: tạo LUT theo ảnh mẫu (so khung hình đang dừng, chưa chỉnh màu, với ảnh).
+- `engine.js`: engine màu chuyên nghiệp (tab Pro), tính trên ánh sáng trước các thanh CapCut. `pro.js`: tab Pro. `scopes.js`: biểu đồ. `aces.js`: bảng ACES 2.0 do OpenColorIO tính, không sửa tay. Đọc `docs/COLOR_PIPELINE.md` trước khi sửa; tiến độ ở `docs/IMPLEMENTATION_PROGRESS.md`.
 - `film.js`: gửi kế hoạch cho app iPhone. `player.js`, `render.js`: xem trước và xuất video trong trình duyệt.
 - `ios/Film.swift`: AVFoundation, xem trước và xuất. `ios/Look.swift`: vẽ từng khung hình bằng Core Image. `ios/Log.swift`: Apple Log và HLG. `ios/Matte.swift`: tách người. `ios/Track.swift`: bám theo vật. `ios/Stage.swift`: khung xem trước.
 - `worker.js`, `wrangler.jsonc`: bản web trên Cloudflare.
@@ -23,6 +24,8 @@ App là một trang web (JavaScript thuần + Vite, không framework) chạy tro
 Dễ nhầm:
 - Độ mạnh các thanh màu trong `color.js` được đo từ CapCut (quay màn hình bảng 192 ô màu). Thanh hai chiều hiện -50…50 như CapCut nhưng lưu gấp đôi (-100…100). Chưa đo được: chiều âm của Tương phản, Bão hoà, Độ chói; Độ rõ nét, Làm mờ, Viền mờ, Hạt. Bản quay màn hình iPhone làm tối màu (sRGB sang gamma 1,961), phải quy đổi lại trước khi so.
 - Video log chưa delog được đổi hệ màu BT.2020 sang BT.709 như CapCut (`Code.wide` trong `ios/Log.swift`). Đang dùng LUT `.cube` thì giữ nguyên mã log (`raw` trong `gradePlan`), vì LUT cho Apple Log cần vậy.
+- Thanh Pro lưu ở `color.pro`, hệ màu và tone mapping ở `color.space`; bảng được tạo cho từng loại file (`kinds()` trong `main.js`, `kind` trong `Painter.frame`). Màu phần Swift vẽ phải khớp `wholeLook` trong `grade.js`: dòng `known` trong `paint.log`.
+- Xuất LUT (`wholeLook`, `cubeText`): theo các lớp ở khung hình đang dừng; mask, tách người và hiệu ứng nhìn xung quanh thì không vào được LUT.
 - Chỉnh màu chỉ có trong app iPhone, trình duyệt ẩn nút này. Muốn xem bảng màu trong trình duyệt thì gọi `document.querySelector('#grade-tool').click()`.
 - Chiều cao tính từ trên xuống ở trang, từ dưới lên trong Core Image.
 - Giao diện: biến thiết kế (màu, cỡ, thời gian chuyển động) ở `:root` trong `style.css`. Nút dưới cùng hiện theo `data-on` (`tools()` trong `main.js`). Có animation mới thì phải tắt được bằng `prefers-reduced-motion`.
