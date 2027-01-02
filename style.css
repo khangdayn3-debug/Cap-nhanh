@@ -191,7 +191,7 @@ html:has(#editor:not([hidden])) { overscroll-behavior: none; } /* a drag must no
 #tools button[aria-pressed=true] { color: var(--accent); }
 #tools #drop { color: var(--danger); }
 html:not(.native) :is(#grade-tool, #mask-tool, #part-tool) { display: none; } /* colours are painted by the iPhone app */
-#grade[data-own] #grade-tabs { display: none; } #grade[data-own] #grade-title { order: -1; color: var(--text); font-size: var(--f-m); font-weight: 600; text-align: left; }
+#grade[data-own] #grade-tabs [data-grade=filter] { display: none; } #grade[data-own] #grade-title { order: -1; color: var(--text); font-size: var(--f-m); font-weight: 600; text-align: left; }
 :is(#volume, #fades, #cross, #zoom, #grade) { flex: none; background: var(--bg); animation: rise var(--sheet) var(--ease); }
 :is(#volume, #fades, #cross, #zoom) { max-height: 100%; overflow-y: auto; padding: var(--s2) var(--s4) var(--s3); }
 :is(#volume, #fades, #cross, #zoom) > div:first-child { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }

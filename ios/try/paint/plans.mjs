@@ -17,7 +17,7 @@ const suit = { rgb: [0.85, 0.36, 0.2] }, all = {
 };
 /* Known colours through whole plans: what the phone paints must be what the page works out. `dots`: [in, out]. */
 const DOTS = [[0.1, 0.1, 0.1], [0.3, 0.3, 0.3], [0.45, 0.45, 0.45], [0.5, 0.4, 0.35], [0.35, 0.5, 0.6], [0.7, 0.7, 0.68], [0.9, 0.85, 0.8]];
-const known = [['plain', { pro: { ev: 0.5, con: 20, sat: 20, kel: 20 } }], ['plain', { pro: { wheels: { dark: [0.3, -0.2, 0.1, 0], gain: [0, 0.2, 0.1, 0] }, curves: { all: [[0, 0], [0.4, 0.45], [1, 1]] } }, contrast: 20 }], ['log', { pro: { ev: 1, hi: -40, lo: 30, vib: 40 } }], ['log', { pro: { ev: -1 }, log: { mode: 'on', ev: 20 } }], ['log', { space: { tone: 'aces' }, pro: { sat: 30 } }], ['log', { space: { tone: 'agx' } }], ['hlg', { space: { tone: 'film' } }]];
+const known = [['plain', { pro: { ev: 0.5, con: 20, sat: 20, kel: 20 } }], ['plain', { pro: { wheels: { dark: [0.3, -0.2, 0.1, 0], gain: [0, 0.2, 0.1, 0] }, curves: { all: [[0, 0], [0.4, 0.45], [1, 1]] } }, contrast: 20 }], ['log', { pro: { ev: 1, hi: -40, lo: 30, vib: 40 } }], ['log', { pro: { ev: -1 }, log: { mode: 'on', ev: 20 } }], ['log', { space: { tone: 'aces' }, pro: { sat: 30 } }], ['log', { space: { tone: 'agx' } }], ['hlg', { space: { tone: 'film' } }], ['plain', { pro: { hi: -80, lo: 80, near: 100 } }], ['log', { pro: { ev: 0.5, hi: -60, lo: 60, near: 100, sat: 20 } }]];
 const planOf = (edit, show, kinds) => ({ length: 10, main: '', width: 1080, height: 1920, shots: [{ start: 0, end: 10, from: 0, ...(kinds ? { path: '' } : { still: true }) }], sounds: [], moves: [], grade: gradePlan(edit, show, false, kinds) });
 process.stdout.write(JSON.stringify([...Object.entries(all).map(([name, { $show, ...color }]) => {
   const edit = fresh(10);
