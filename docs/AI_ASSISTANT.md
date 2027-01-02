@@ -4,7 +4,7 @@ Nằm ở Điều chỉnh → Trợ lý AI. Không có API, không có khoá, ap
 
 ## Ảnh gửi cho AI
 
-Lệnh `grab` của Swift, chiều ngang 1080, JPEG: đúng hình đang hiện trong app, gồm Delog và mọi tinh chỉnh, không có phụ đề của trang. Không thêm phép chuyển màu nào. Mỗi ảnh nhớ màu lúc chụp; màu đổi thì ảnh mang dấu "cũ" và prompt không cho chép.
+Lệnh `grab` của Swift, chiều ngang 1080, JPEG: đúng hình đang hiện trong app, gồm Delog và mọi tinh chỉnh, không có phụ đề của trang. Không thêm phép chuyển màu nào. `grab` có `t` chỉ trả ảnh khi hình trên máy đã đúng thời điểm đó (`settled` trong `ios/Stage.swift`), nếu chưa thì trang hỏi lại. Mỗi ảnh nhớ màu lúc chụp; màu đổi thì ảnh mang dấu "cũ" và prompt không cho chép.
 
 Trạng thái màu (`stateOf`) đi theo đúng luật của `Painter.frame()`:
 

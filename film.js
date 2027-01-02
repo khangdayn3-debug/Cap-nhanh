@@ -27,10 +27,11 @@ export function makeFilm(video, fileOf, on) {
     waiting = 0;
     if (!edit || !look) return;
     const mine = ++turn;
-    now = time(); clock = 0;
+    const at = now = time(); clock = 0;
     try {
       const plan = { ...await planOf(edit, fileOf), ...look, grade: colors, keys };
-      if (mine !== turn || !await call('load', { plan, t: now, play: going }) || mine !== turn) return;
+      if (mine !== turn || !await call('load', { plan, t: at, play: going }) || mine !== turn) return;
+      if (!going && now !== at) call('seek', { t: now }).catch(() => {}); // moved on while the film was being built
       place(); on.ready(); on.draw();
     } catch (e) { if (mine === turn) { if (going) { going = false; on.pause(); } on.error(undefined); } }
   }
@@ -83,8 +84,15 @@ export function makeFilm(video, fileOf, on) {
       ctx.drawImage(img, 0, 0);
       return ctx.getImageData(0, 0, c.width, c.height);
     },
-    /** The address of the picture on show with its adjustments, without the captions of the page. */
-    frame: () => call('grab', { w: Math.min(1080, look?.width || 1080) }),
+    /** The picture on show with its adjustments, without the captions of the page: { t, url }, or null. Waits until the phone shows what the clock says. */
+    async frame() {
+      for (let i = 0; i < 60; i++) {
+        const t = now, url = waiting ? null : await call('grab', { w: Math.min(1080, look?.width || 1080), t });
+        if (url && t === now) return { t, url };
+        await new Promise(r => setTimeout(r, 150));
+      }
+      return null;
+    },
     /** The path of what is in the window `w` now, through the film from one second to another. */
     async follow(w, from, to, told) {
       hear('following', told);

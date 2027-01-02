@@ -76,9 +76,11 @@ class Compositor: NSObject, AVVideoCompositing {
     var requiredPixelBufferAttributesForRenderContext: [String: Any] { [kCVPixelBufferPixelFormatTypeKey as String: Self.gives, kCVPixelBufferMetalCompatibilityKey as String: true] }
     private let queue = DispatchQueue(label: "film", qos: .userInteractive)
     private static let lock = NSLock()
-    private static var last: CVPixelBuffer?
+    private static var last: CVPixelBuffer?, time = 0.0
     /// The picture last made for the preview.
     static var shown: CVPixelBuffer? { get { lock.withLock { last } } set { lock.withLock { last = newValue } } }
+    /// The moment of the film it belongs to.
+    static var moment: Double { get { lock.withLock { time } } set { lock.withLock { time = newValue } } }
 
     func renderContextChanged(_ context: AVVideoCompositionRenderContext) {}
 
@@ -89,7 +91,7 @@ class Compositor: NSObject, AVVideoCompositing {
             let image = s.painter.frame(request.compositionTime.seconds, shot: s.shot, picture: picture, code: s.code)
             for (key, value) in [(kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2), (kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_ITU_R_709_2), (kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2)] { CVBufferSetAttachment(out, key, value, .shouldPropagate) }
             ink.render(image, to: out, bounds: CGRect(x: 0, y: 0, width: CVPixelBufferGetWidth(out), height: CVPixelBufferGetHeight(out)), colorSpace: nil)
-            if s.live { Compositor.shown = out }
+            if s.live { Compositor.shown = out; Compositor.moment = request.compositionTime.seconds }
             request.finish(withComposedVideoFrame: out)
         } }
     }

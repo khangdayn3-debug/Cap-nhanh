@@ -183,7 +183,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   }
   let watched = '';
   const pro = makePro($('#pro'), { color, set, done, slider, chips, scope, watch: k => { if (k !== undefined) { watched = k; preview(); } return watched; } });
-  const assist = makeAssist($('#ai'), { ...ai, color, set, done, time, where: () => titled(target()), at: t => grades(edit()).filter(g => t >= g.start && (t < g.end || g.end >= length() - 0.05)).map(g => g.color), async frame() { if (plain) { see(false); await new Promise(r => setTimeout(r, 700)); } return ai.frame(); } });
+  const assist = makeAssist($('#ai'), { ...ai, color, set, done, time, where: () => titled(target()), at: t => grades(edit()).filter(g => t >= g.start && (t < g.end || g.end >= length() - 0.05)).map(g => g.color), async frame() { if (plain) { see(false); await new Promise(r => setTimeout(r, 200)); } return ai.frame(); } });
   function graph() {
     const c = make('canvas'), ctx = c.getContext('2d'), size = 160, pad = 10, ink = { all: '#fff', r: '#ff6b6b', g: '#4ade80', b: '#60a5fa' };
     c.width = c.height = size; c.ariaLabel = 'Đồ thị màu';

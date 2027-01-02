@@ -8,7 +8,7 @@ const clock = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 
 /**
  * `color()`, `set(fn)`, `done()`: those of the panel; `where()`: the name of the layer being adjusted; `time()`; `at(t)`: the colours that work at t; `source(t)`: what is filmed there, see stateOf(), or null;
- * `frame()`: the picture on show with its adjustments, as the address of a JPEG, or null; `copy({ text } or { pictures })`, `save(pictures)`; `undo()`; `id()`: of the project.
+ * `frame()`: the picture on show with its adjustments and its moment, { t, url }, or null; `copy({ text } or { pictures })`, `save(pictures)`; `undo()`; `id()`: of the project.
  */
 export function makeAssist(root, { color, set, done, where, time, at, source, frame, copy, save, undo, id }) {
   const $ = s => root.querySelector(s), wish = $('#ai-wish'), answer = $('#ai-json'), out = $('#ai-out');
@@ -25,11 +25,13 @@ export function makeAssist(root, { color, set, done, where, time, at, source, fr
     try { await work(); } catch (e) { tell(e.message, true); } finally { button.disabled = false; show(); }
   }
   $('#ai-take').onclick = e => busy(e.currentTarget, async () => {
-    const mine = id(), t = time();
-    if (!source(t)) return tell('Chỗ này của timeline không có hình. Kéo tới một cảnh rồi lấy lại.', true);
-    const url = await frame();
+    const mine = id();
+    if (!source(time())) return tell('Chỗ này của timeline không có hình. Kéo tới một cảnh rồi lấy lại.', true);
+    tell('Đang lấy khung hình…');
+    const shot = await frame();
     if (id() !== mine) return;
-    if (!url) return tell('Chưa lấy được khung hình. Chờ hình hiện ra rồi thử lại.', true);
+    if (!shot) return tell('Chưa lấy được khung hình. Chờ hình hiện ra rồi thử lại.', true);
+    const { t, url } = shot;
     frames = [...frames.filter(f => Math.abs(f.t - t) > 0.05), { t, url, look: print(t) }].sort((a, b) => a.t - b.t);
     tell('');
   });
