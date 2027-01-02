@@ -122,6 +122,14 @@ const tints = async (say, shot, go, nap) => {
     for (let i = 0; i < 40 && !$('#lut').value; i++) await nap(250);
     await nap(900); say(`like a picture: ${$('#lut').value || 'NOTHING'}, ${await grab() === flat ? 'THE SAME' : 'another picture'}, ${$('#lut-note').textContent}${$('#status-text').textContent}`); $('[data-grade=filter]').click(); await shot('like'); $('[data-grade=adjust]').click();
   }
+  { // the engine of light: a dial changes the picture, back at rest it is the same; the scope reads it
+    $('#grade-reset').click(); await nap(900);
+    const still = await grab(), part = n => document.querySelectorAll('#pro .groups button')[n].click(), dial = async v => { turn($('#pro input[type=range]'), v); await nap(900); return grab(); };
+    $('[data-grade=pro]').click(); await nap(200); const lit = await dial(1.5); await shot('pro');
+    say(`a stop and a half: ${lit === still ? 'THE SAME' : 'another picture'}, back at rest: ${await dial(0) === still ? 'as before' : 'NOT as before'}`);
+    part(4); await nap(100); [...document.querySelectorAll('#pro button')].find(b => b.textContent === 'ACES 2.0').click(); await nap(900); say(`ACES 2.0: ${await grab() === still ? 'THE SAME' : 'another picture'}`); $('#grade-reset').click(); await nap(300);
+    part(6); await nap(1800); const c = $('#pro canvas.scope'), d = c?.width && c.getContext('2d').getImageData(0, 0, c.width, c.height).data; say(`scope: ${d ? new Set(d).size : 0} shades`); await shot('scope'); $('[data-grade=adjust]').click(); await nap(200);
+  }
   $('#grade-done').click(); document.querySelector('#tools [data-presets]').click(); await nap(300); await shot('preset'); $('#presets-close').click(); $('#grade-tool').click(); await nap(200);
   c.style.cssText = 'position:fixed;inset:0;margin:auto;width:100%;z-index:99;background:#000'; document.body.append(c); await nap(300); await shot('tints'); c.remove();
   $('#grade-reset').click(); await nap(200); $('#grade-done').click(); await nap(300);

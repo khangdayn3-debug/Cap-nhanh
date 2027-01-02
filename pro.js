@@ -1,6 +1,6 @@
 // The Pro tab of the colour panel: the dials of engine.js, kept in `color.pro` and `color.space`, and the scopes.
 import { LIGHT, BALANCE, COLOURS, WHEELS, ZONE, CURVES, SPACES, TONES, monotone } from './engine.js';
-import { HUES } from './color.js';
+import { HUES, limited } from './color.js';
 import { draw as drawScope, KINDS } from './scopes.js';
 
 const make = (tag, className = '', text = '') => Object.assign(document.createElement(tag), { className, textContent: text });
@@ -95,7 +95,9 @@ export function makePro(root, { color, set, done, slider, chips, scope, watch })
   };
   /** Draws the tab as the colours are now. */
   function show() {
-    root.replaceChildren(row(chips(GROUPS, group, k => { group = k; })), ...BUILD[group]());
+    const own = limited(color()); // how the file is read and shown belongs to the whole picture
+    if (own && group === 'space') group = 'light';
+    root.replaceChildren(row(chips(GROUPS.filter(([k]) => !own || k !== 'space'), group, k => { group = k; })), ...BUILD[group]());
     for (const r of root.querySelectorAll('.groups')) { const b = r.querySelector('[aria-pressed=true]'); if (b) r.scrollLeft = b.offsetLeft - r.offsetLeft - (r.clientWidth - b.offsetWidth) / 2; }
   }
   return { show };

@@ -160,8 +160,10 @@ final class Painter {
             if let names = s.near?[kind], names.count == 3, let far = table(names[0]), let into = table(names[1]), let back = table(names[2]) {
                 // light and shadow go by the neighbourhood, whose edges are kept: inside it every difference stays as it was
                 let push = looked(mixed(out, even(out, W / 36), s.amount ?? 1), far, side), k = 8 / 17.52 // stops on ACEScct
-                let sum = push.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0), "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0), "inputBiasVector": CIVector(x: -k / 2, y: -k / 2, z: -k / 2, w: 0)])
-                    .applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: looked(out, into, side)])
+                func scaled(_ image: CIImage, _ k: Double, _ plus: Double) -> CIImage {
+                    image.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0), "inputBiasVector": CIVector(x: plus, y: plus, z: plus, w: 0)])
+                }
+                let sum = scaled(mixed(looked(out, into, side), scaled(push, k, 0), 0.5), 2, -k / 2) // the sum as twice the mean, which keeps the picture opaque
                 out = looked(sum, back, side).cropped(to: full)
             }
             if let place { out = out.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: before, kCIInputMaskImageKey: place]).cropped(to: full) }
