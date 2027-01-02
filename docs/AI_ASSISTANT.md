@@ -22,3 +22,10 @@ Nhóm `pro`, `pro_hsl`, `wheels`, `delog` (chỉ khi Delog bật), `basic`, `hsl
 Sai cú pháp hoặc sai mẫu: không dùng gì. Sai tên, kiểu, giới hạn: báo từng mục, chỉ các mục đúng được áp dụng sau khi người dùng bấm. Số lẻ hơn bước của thanh được làm tròn và có báo.
 
 Áp dụng bằng `set` và `done` của bảng màu, nên xem trước, lưu dự án, hoàn tác và xuất đi đường cũ. Không đụng mask, tách người, LUT, đường cong, khử nhiễu, hệ màu. Lớp có mask, tách người hoặc hút màu thì từ chối.
+
+## Kiểm định bản 3.4 (iPhone giả lập, 02/01/2027, build `03b0eaa`)
+
+- Ảnh gửi đi trùng hình trên máy (lệch dưới 1/255 ở 9 vùng). Chép 2 ảnh và prompt 6301 chữ vào clipboard được.
+- JSON sai bị báo đúng mục. Áp dụng 4 thanh: hình đổi; Hoàn tác về đúng hình cũ; Làm lại ra đúng hình mới.
+- Lưu, mở lại: giá trị và màu như trước. Video xuất tối hơn xem trước 0,9 đến 2,7/255 (trung bình 2,0), một khung hình ở giây 13; chưa tìm nguyên nhân.
+- Chưa thử: iPhone thật, lưu vào Ảnh thật (bản thử ghi ra file), câu trả lời thật của ChatGPT/Claude.
