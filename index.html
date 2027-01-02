@@ -124,13 +124,31 @@
       </div>
       <div id="grade" data-view="adjust" hidden>
         <div class="bar">
-          <div id="grade-tabs" role="group" aria-label="Loại chỉnh màu"><button data-grade="filter" aria-pressed="false">Bộ lọc</button><button data-grade="adjust" aria-pressed="true">Điều chỉnh</button><button data-grade="pro" aria-pressed="false">Pro</button></div>
+          <div id="grade-tabs" role="group" aria-label="Loại chỉnh màu"><button data-grade="filter" aria-pressed="false">Bộ lọc</button><button data-grade="adjust" aria-pressed="true">Điều chỉnh</button><button data-grade="pro" aria-pressed="false">Pro</button><button data-grade="ai" aria-pressed="false">Trợ lý AI</button></div>
           <b id="grade-title">Chỉnh màu</b><button id="grade-done" aria-label="Xong"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.500 4.500L19 7.500"/></svg></button>
         </div>
         <b id="grade-name"></b>
         <div id="grade-value"></div>
         <div id="grade-extra"></div>
         <div id="pro"></div>
+        <div id="ai">
+          <label for="ai-wish">1. Bạn muốn màu thế nào?</label>
+          <textarea id="ai-wish" rows="3" maxlength="2000" placeholder="Ví dụ: da tự nhiên, video sáng hơn một chút, nền hơi xanh, vùng trời bớt gắt."></textarea>
+          <b>2. Khung hình để gửi cho AI</b>
+          <div id="ai-frames"></div>
+          <button id="ai-take">Lấy khung hình này</button>
+          <label class="pick" for="ai-state">Trạng thái màu <select id="ai-state"><option value="">Tự nhận</option><option value="rec709">Đã ở Rec.709</option><option value="log">Log chưa chuyển</option><option value="unknown">Chưa xác định</option></select></label>
+          <p id="ai-why" class="hint"></p>
+          <button id="ai-delog" hidden>Bật Delog để AI thấy màu Rec.709</button>
+          <b>3. Gửi bằng ChatGPT hoặc Claude</b>
+          <div class="sends"><button id="ai-save">Lưu ảnh</button><button id="ai-copy">Chép ảnh</button><button id="ai-prompt" class="primary">Chép prompt</button></div>
+          <p id="ai-note" role="status" hidden></p>
+          <label for="ai-json">4. Dán JSON mà AI trả về</label>
+          <textarea id="ai-json" rows="4" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder='{ "schema": "capnhanh-color/1", … }'></textarea>
+          <button id="ai-check">Kiểm tra JSON</button>
+          <div id="ai-out" aria-live="polite"></div>
+          <p class="hint">App không gửi gì lên mạng: ảnh chỉ đi khi bạn tự gửi. AI chỉ thấy vài khung hình, không thấy cả video, nên chỗ ánh sáng khác có thể cần chỉnh thêm. Mask, tách người và LUT giữ nguyên.</p>
+        </div>
         <div class="head"><select id="lut" aria-label="LUT"></select><button id="lut-drop" hidden>Xoá</button><button id="lut-add">+ Nạp LUT</button><input id="lut-file" type="file" multiple hidden /></div>
         <div class="head"><button id="lut-photo">Tạo màu theo ảnh mẫu</button><button id="lut-save">Xuất LUT .cube</button><input id="lut-picture" type="file" accept="image/*" hidden /></div>
         <p id="lut-note" class="hint" hidden></p>

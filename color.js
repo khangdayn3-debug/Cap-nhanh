@@ -14,7 +14,7 @@ export const CONTROLS = [
   ['tint', 'Tông màu', -100, 100], ['fade', 'Làm mờ', 0, 100], ['vignette', 'Viền mờ dần', 0, 100], ['grain', 'Hạt', 0, 100],
   ['fringe', 'Tách màu viền', 0, 100]
 ];
-const PLACED = ['sharpen', 'clarity', 'vignette', 'grain', 'glow', 'halation', 'mist', 'skin', 'blur', 'fringe']; // not in the table
+export const PLACED = ['sharpen', 'clarity', 'vignette', 'grain', 'glow', 'halation', 'mist', 'skin', 'blur', 'fringe']; // not in the table
 export const GLOW = { size: 40, from: 55 }; // how far it spreads and which light glows, unless told
 export const WINDOW = { shape: 'round', x: 0.5, y: 0.4, w: 60, h: 40, turn: 0, soft: 40 }; // centre in parts of the frame, the rest in percent and degrees
 export const HUES = [['#ff4438', 0], ['#ff9f1a', 30], ['#ffe234', 60], ['#3ed657', 120], ['#2fd9d0', 180], ['#3b82f6', 225], ['#9b5cf6', 270], ['#f254c8', 315]];

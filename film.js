@@ -83,6 +83,8 @@ export function makeFilm(video, fileOf, on) {
       ctx.drawImage(img, 0, 0);
       return ctx.getImageData(0, 0, c.width, c.height);
     },
+    /** The address of the picture on show with its adjustments, without the captions of the page. */
+    frame: () => call('grab', { w: Math.min(1080, look?.width || 1080) }),
     /** The path of what is in the window `w` now, through the film from one second to another. */
     async follow(w, from, to, told) {
       hear('following', told);
@@ -127,5 +129,9 @@ export const pick = async kind => held(await call('pick', { kind }));
 export const pickSounds = async () => (await call('pick', { kind: 'sound' })).map(held);
 export const keep = file => call('save', { path: file.path });
 export const share = file => call('share', { path: file.path });
+/** Words or pictures (addresses of JPEGs) for the clipboard, by way of the app: the page may not write there. */
+const filed = url => call('append', { name: 'khung.jpg', type: 'image/jpeg', data: url.slice(url.indexOf(',') + 1) }).then(({ path }) => path);
+export const copy = async ({ text, pictures = [] }) => call('copy', text ? { text } : { paths: await Promise.all(pictures.map(filed)) });
+export const keepPictures = async pictures => { for (const url of pictures) await call('save', { path: await filed(url) }); };
 /** A small file made by the page, under its own name. */
 export const give = async file => call('share', { path: await pathOf(file), name: file.name });

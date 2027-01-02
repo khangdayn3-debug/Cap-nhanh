@@ -2,6 +2,7 @@
 import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour, drawn, traced, lineArea, offLine, developed, cubeText, plainName, boxArea } from './color.js';
 import { lively, nearby, graded, gradedNear, shown } from './engine.js';
 import { makePro } from './pro.js';
+import { makeAssist } from './assist.js';
 import { likeness, colours } from './like.js';
 import { grades, addLayer, lanes, gradeTarget } from './timeline.js';
 import { haptic } from './lib/core.js';
@@ -130,8 +131,9 @@ export function wholeLook(edit, t, log) {
  * `follow(window, from, to, told)` finds the path of what is in the window; `log()`: whether the video is a log recording;
  * `scope(before)`: the picture on show as it is, { width, height, data }, or null;
  * `still()`: the address of the picture on show before the adjustments; `give(file)` hands a file to other apps; `title()`: the name of the video.
+ * `ai`: { source(t), frame(), copy(what), save(pictures), undo(), id() } for the tab of advice, see assist.js.
  */
-export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow, give, title, scope }) {
+export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow, give, title, scope, ai }) {
   const box = $('#grade'), dial = $('#grade-value'), name = $('#grade-name'), extra = $('#grade-extra'), rail = $('#grade-controls');
   let control = 'bright', hue = 0, channel = 'all', waiting = 0, seen = false, aiming = false, copied = null, plain = false, chasing = null; // seen: the place is shown; aiming: the next tap on the picture picks a colour
   let mode = '', starting = false; // '' whole pictures; 'window', 'person' or 'back' the panel of one of them, 'part' before it is said which; `starting`: a new mask, not drawn yet
@@ -181,6 +183,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   }
   let watched = '';
   const pro = makePro($('#pro'), { color, set, done, slider, chips, scope, watch: k => { if (k !== undefined) { watched = k; preview(); } return watched; } });
+  const assist = makeAssist($('#ai'), { ...ai, color, set, done, time, where: () => titled(target()), at: t => grades(edit()).filter(g => t >= g.start && (t < g.end || g.end >= length() - 0.05)).map(g => g.color), async frame() { if (plain) { see(false); await new Promise(r => setTimeout(r, 700)); } return ai.frame(); } });
   function graph() {
     const c = make('canvas'), ctx = c.getContext('2d'), size = 160, pad = 10, ink = { all: '#fff', r: '#ff6b6b', g: '#4ade80', b: '#60a5fa' };
     c.width = c.height = size; c.ariaLabel = 'Đồ thị màu';
@@ -274,16 +277,18 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
       chips([['off', 'Bỏ hút màu']], '', () => { set(c => { delete c.key; }); done(); }));
   }
 
+  const titled = on => mode ? (mode === 'window' ? 'Mask' : 'Tách người') : !on ? 'Chỉnh màu · lớp mới' : on.lane === 'adjust' ? `Lớp chỉnh màu ${on.p.row + 1}` : 'Chỉnh màu đoạn đang chọn';
   function show() {
     if (box.hidden) return;
     if (box.dataset.view === 'pro') pro.show();
+    if (box.dataset.view === 'ai') assist.show();
     const on = target(), base = mode === 'window' ? 'window' : mode ? 'part' : '';
     if (mode && !on) control = base; // there is nothing to adjust until it is made
     if (control !== 'key') aiming = false;
     if (control !== 'window') { sketching = false; node = -1; }
     redraw();
     const now = color(), list = Object.keys(stored()), info = CONTROLS.find(c => c[0] === control);
-    $('#grade-title').textContent = mode ? (mode === 'window' ? 'Mask' : 'Tách người') : !on ? 'Chỉnh màu · lớp mới' : on.lane === 'adjust' ? `Lớp chỉnh màu ${on.p.row + 1}` : 'Chỉnh màu đoạn đang chọn';
+    $('#grade-title').textContent = titled(on);
     $('#grade-drop').hidden = !on || !mode && on.lane !== 'adjust';
     $('#grade-drop').textContent = mode === 'window' ? 'Xoá mask' : mode ? 'Bỏ tách' : 'Xoá lớp';
     $('#grade-new').hidden = !!mode && mode !== 'window'; $('#grade-new').textContent = mode ? '+ Mask' : '+ Lớp';
@@ -531,7 +536,8 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
     if (!on && mode && sel()?.lane === 'adjust') choose(null); // the next panel starts from what is under the line
   };
   document.querySelectorAll('[data-grade]').forEach(b => { b.onclick = () => {
-    view(b.dataset.grade); if (b.dataset.grade === 'pro') pro.show(); else if (watched) { watched = ''; preview(); }
+    view(b.dataset.grade); if (b.dataset.grade === 'pro') pro.show(); else if (watched || b.dataset.grade === 'ai' && seen) { watched = ''; seen = false; preview(); }
+    if (b.dataset.grade === 'ai') assist.show();
     haptic('select'); redraw();
   }; });
   $('#grade-tool').onclick = () => open(box.hidden);

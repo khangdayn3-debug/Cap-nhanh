@@ -116,6 +116,7 @@ html:has(#editor:not([hidden])) { overscroll-behavior: none; } /* a drag must no
 #dock:has(#paint:not([hidden])) > section { display: none; }
 #editor:has(#grade:not([hidden])) #dock { flex-basis: 46dvh; }
 #editor:has(#grade[data-view=pro]:not([hidden])) #tracks { display: none; }
+#editor:has(#grade[data-view=ai]:not([hidden])) #dock { flex-basis: 56dvh; }
 #editor:has(#grade[data-view=adjust][data-control=window]:not([hidden])) #tracks { display: none; } /* drawing a mask wants the picture large */
 #editor:has(#grade[data-view=adjust][data-control=window]:not([hidden])) #dock { flex-basis: 40dvh; }
 #editor:has(.sheet:not([hidden])) #dock { flex-basis: 48dvh; }
@@ -191,7 +192,7 @@ html:has(#editor:not([hidden])) { overscroll-behavior: none; } /* a drag must no
 #tools button[aria-pressed=true] { color: var(--accent); }
 #tools #drop { color: var(--danger); }
 html:not(.native) :is(#grade-tool, #mask-tool, #part-tool) { display: none; } /* colours are painted by the iPhone app */
-#grade[data-own] #grade-tabs [data-grade=filter] { display: none; } #grade[data-own] #grade-title { order: -1; color: var(--text); font-size: var(--f-m); font-weight: 600; text-align: left; }
+#grade[data-own] #grade-tabs :is([data-grade=filter], [data-grade=ai]) { display: none; } #grade[data-own] #grade-title { order: -1; color: var(--text); font-size: var(--f-m); font-weight: 600; text-align: left; }
 :is(#volume, #fades, #cross, #zoom, #grade) { flex: none; background: var(--bg); animation: rise var(--sheet) var(--ease); }
 :is(#volume, #fades, #cross, #zoom) { max-height: 100%; overflow-y: auto; padding: var(--s2) var(--s4) var(--s3); }
 :is(#volume, #fades, #cross, #zoom) > div:first-child { display: flex; justify-content: space-between; align-items: center; gap: var(--s2); }
@@ -223,6 +224,18 @@ html:not(.native) :is(#grade-tool, #mask-tool, #part-tool) { display: none; } /*
 #grade #pro .groups { flex-wrap: nowrap; justify-content: start; overflow-x: auto; scrollbar-width: none; } #pro .groups::-webkit-scrollbar { display: none; } #grade #pro .groups button { flex: none; white-space: nowrap; }
 #pro .chips button[aria-pressed=true]:not(.dot) { color: var(--accent); } #pro > b { display: block; font-size: var(--f-s); } #pro > button { display: block; margin: 0 auto var(--s2); font-size: var(--f-s); } #pro canvas { width: min(260px, 72vw); } #pro canvas.scope { width: 100%; max-width: 420px; }
 #grade[data-view=filter] :is(#grade-value, #grade-extra, #grade-controls, .hint:not(#lut-note)) { display: none; }
+/* advice from a chat */
+#grade:not([data-view=ai]) #ai, #grade[data-view=ai] > :is(.head, .hint, #lut-strength, #grade-value, #grade-extra), #grade[data-view=ai] #grade-controls { display: none; }
+#ai { display: grid; gap: var(--s2); padding-bottom: var(--s3); } #ai > :is(b, label) { margin-top: var(--s2); font-size: var(--f-s); font-weight: 600; }
+#ai textarea { width: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r2); background: var(--card); color: var(--text); font: inherit; font-size: 16px; resize: vertical; } #ai-json { font-family: ui-monospace, monospace; } /* 16px: below that iOS zooms into the page */
+#ai .pick { font-weight: 400; } #ai select { min-width: 0; font-size: var(--f-s); } #ai .hint { text-align: left; }
+#ai-frames { display: flex; gap: var(--s2); overflow-x: auto; } #ai-frames:empty { display: none; }
+#ai-frames .shot { position: relative; flex: none; display: grid; gap: 2px; justify-items: center; } #ai-frames img { height: 104px; border-radius: var(--r1); } #ai-frames small { color: var(--muted); font-size: var(--f-xs); }
+#ai-frames button { position: absolute; top: 0; right: 0; width: 36px; min-height: 36px; padding: 0; border-radius: 50%; background: rgb(0 0 0 / .6); }
+#ai .sends { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: var(--s2); } #ai .sends button { padding: var(--s2); font-size: var(--f-s); }
+#ai :is(p, ul) { margin: 0; font-size: var(--f-s); overflow-wrap: anywhere; } #ai ul { padding-left: 1.2em; } #ai .error { color: var(--danger); } #ai .good { color: var(--ok); }
+#ai-out { display: grid; gap: var(--s2); font-size: var(--f-s); } #ai-out:empty { display: none; } #ai-out .said { padding: var(--s2) var(--s3); border-radius: var(--r1); background: var(--card); white-space: pre-line; }
+#ai .turns { display: grid; } #ai .turns div { display: flex; justify-content: space-between; gap: var(--s3); padding: 6px 0; border-bottom: 1px solid var(--line); } #ai .turns output { flex: none; font-size: var(--f-s); }
 #grade-name { display: none; } #grade .hint { margin: var(--s1) 0; text-align: center; font-size: 12px; } #grade .swatch { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); }
 #grade label { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: var(--s2); font-size: var(--f-s); }
 #grade label input { grid-column: 1 / -1; width: 100%; min-width: 0; } #grade output { color: var(--accent); font-size: var(--f-m); font-weight: 600; font-variant-numeric: tabular-nums; }
