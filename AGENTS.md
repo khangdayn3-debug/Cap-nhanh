@@ -26,8 +26,7 @@ Dễ nhầm:
 - Chỉnh màu chỉ có trong app iPhone, trình duyệt ẩn nút này. Muốn xem bảng màu trong trình duyệt thì gọi `document.querySelector('#grade-tool').click()`.
 - Chiều cao tính từ trên xuống ở trang, từ dưới lên trong Core Image.
 - Giao diện: biến thiết kế (màu, cỡ, thời gian chuyển động) ở `:root` trong `style.css`. Nút dưới cùng hiện theo `data-on` (`tools()` trong `main.js`). Có animation mới thì phải tắt được bằng `prefers-reduced-motion`.
-- Nhập video không tự tạo phụ đề: người dùng bấm Phụ đề → Tạo phụ đề (bảng `#speech`, chọn ngôn ngữ và model ở đó). Công cụ cắt chỉ có khi một đoạn được chọn; glow, halation… nằm trong nút Điều chỉnh (cạnh nút Cắt). Mask và Tách người là hai nút riêng: cùng bảng `#grade`, mỗi loại là một node riêng.
-- Nhánh `nodes`: chỉnh màu là chuỗi node trên từng đoạn (`nodes: [{ color, off }]`, `nodeClip` và `grades` trong `timeline.js`), không thêm lớp chỉnh màu. IPA của nhánh này mang ID `app.capnhanh.nodes`, tên "CN Node" (`ios/build.sh`) để cài song song bản dùng lớp.
+- Nhập video không tự tạo phụ đề: người dùng bấm Phụ đề → Tạo phụ đề (bảng `#speech`, chọn ngôn ngữ và model ở đó). Công cụ cắt chỉ có khi một đoạn được chọn; glow, halation… nằm trong nút Điều chỉnh (cạnh nút Cắt). Mask và Tách người là hai nút riêng: cùng bảng `#grade`, mỗi loại có lớp chỉnh màu riêng (`gradeTarget` trong `timeline.js`).
 - Timeline có hai khung cuộn lồng nhau: `#strip` chỉ cuộn ngang, `.lanes` chỉ cuộn dọc. Gộp làm một thì vuốt chéo sẽ làm timeline nảy.
 - Layer bị ẩn mang `off: true`; `shots`, `sounds`, `grades` trong `timeline.js` bỏ qua nó.
 - Nền xám của trang (`--bg`) phải trùng `Stage.gray` trong `ios/Stage.swift`.
@@ -37,6 +36,8 @@ Dễ nhầm:
 - Ghép hình dùng giá trị màu nguyên bản (working colour space là `NSNull`), đừng thêm chuyển đổi màu.
 - Trong `ios/`, các file `*.swift` nằm ngay thư mục này được biên dịch chung vào app; thêm file mới không cần khai báo. Riêng bước Paint trong `.github/workflows/ios.yml` liệt kê file bằng tay.
 - File trong repo lẫn cả CRLF và LF, giữ nguyên kiểu xuống dòng khi sửa.
+
+Bản chính là bản dùng lớp (nhánh `main` trên máy). Người dùng chốt ngày 02/01/2027: phát triển trên bản này, chỉ thêm hoặc sửa cái còn thiếu, không đụng cái đang chạy tốt. Nhánh `nodes` chỉ để tham khảo.
 
 ## Chạy và kiểm tra
 

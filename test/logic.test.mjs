@@ -398,8 +398,8 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
   T.addLayer(edit, 0, 10, { bright: 1 }); T.addLayer(edit, 2, 3, { bright: 2 });
   assert.deepEqual(edit.adjust.map(l => l.row), [0, 1], 'overlapping layers take two rows');
   assert.ok(!T.untouched(edit, 10), 'a layer is an edit');
-  edit.main[0].nodes = [{ color: { bright: 3 } }, { color: { bright: 4 }, off: true }, { color: { bright: 5 } }];
-  assert.deepEqual(T.grades(edit).map(g => g.color.bright), [3, 5, 1, 2], 'the nodes of the clip in order, those that are on; then rows');
+  edit.main[0].color = { bright: 3 };
+  assert.deepEqual(T.grades(edit).map(g => g.color.bright), [3, 1, 2], 'clip first, then rows');
   T.duplicate(edit, { lane: 'adjust', i: 1 });
   assert.equal(edit.adjust[2].row, 2);
   T.cut(edit, 5, { lane: 'adjust', i: 0 });
@@ -409,12 +409,13 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
 // a preset takes all adjustments to a video of another length
 {
   const a = T.fresh(10), b = T.fresh(40);
-  a.main[0].nodes = [{ color: { glow: 50, window: { shape: 'round', path: { points: [] } } } }, { color: { satur: 20 }, off: true }];
-  a.music = [{ at: 0, from: 0, to: 10, media: 'm1', vol: 0.3, fall: 2 }]; a.loud = 1.4;
+  T.addLayer(a, 0, 10, { glow: 50, window: { shape: 'round', path: { points: [] } } }); T.addLayer(a, 5, 5, { bright: 9 });
+  a.main[0].color = { satur: 20 }; a.music = [{ at: 0, from: 0, to: 10, media: 'm1', vol: 0.3, fall: 2 }]; a.loud = 1.4;
   const p = JSON.parse(JSON.stringify(presets.make(a, { style: 'story', autoZoom: true }, m => m === 'm1' ? 'song' : undefined)));
+  T.addLayer(b, 0, 4, { bright: -50 });
   presets.wear(b, p);
-  assert.deepEqual(b.main[0].nodes, [{ color: { glow: 50, window: { shape: 'round' } } }, { color: { satur: 20 }, off: true }], 'the chain goes over, without the path of the old video');
-  assert.deepEqual([b.loud, p.music, p.look], [1.4, { sound: 'song', vol: 0.3, fall: 2 }, { style: 'story', autoZoom: true }]);
+  assert.deepEqual(b.adjust.map(l => [l.at, l.to, l.row, l.color]), [[0, 40, 0, { glow: 50, window: { shape: 'round' } }], [20, 20, 1, { bright: 9 }]], 'layers take their share, without the path of the old video');
+  assert.deepEqual([b.main[0].color, b.loud, p.music, p.look], [{ satur: 20 }, 1.4, { sound: 'song', vol: 0.3, fall: 2 }, { style: 'story', autoZoom: true }]);
 }
 // the colours of a picture
 {
@@ -489,9 +490,11 @@ console.log('keyframes ok');
 }
 {
   const T = await import('../timeline.js'), edit = T.fresh(10);
-  edit.main = [{ from: 0, to: 4 }, { gap: true, from: 0, to: 2 }, { from: 4, to: 10 }];
-  edit.over = [{ media: 'b', at: 1, from: 0, to: 2 }];
-  const at = (t, sel) => { const c = T.nodeClip(edit, sel, t); return c && c.lane + c.i; };
-  assert.deepEqual([at(0.5), at(2), at(5), at(7), at(12), at(7, { lane: 'main', i: 0 })], ['main0', 'over0', null, 'main2', 'main2', 'main0'], 'the chosen clip, else the one on show');
-  console.log('clip of the nodes ok');
+  T.addLayer(edit, 0, 10, { bright: 5 });
+  T.addLayer(edit, 0, 10, { window: { shape: 'round' } });
+  T.addLayer(edit, 0, 10, { ground: '#000000' });
+  const of = (kind, sel) => T.gradeTarget(edit, kind, sel, 3)?.i ?? null;
+  assert.deepEqual([of(''), of('window'), of('back'), of('person')], [0, 1, 2, null], 'each panel finds its own layer');
+  assert.deepEqual([of('window', { lane: 'main', i: 0 }), of('', { lane: 'adjust', i: 1 })], [1, 1], 'a clip without a mask is passed over, a chosen layer is taken');
+  console.log('panels of one kind ok');
 }

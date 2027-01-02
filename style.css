@@ -212,17 +212,6 @@ html:not(.native) :is(#grade-tool, #mask-tool, #part-tool) { display: none; } /*
 #grade .head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s2); } #grade .head select { flex: 1; min-width: 0; font-size: var(--f-s); } #grade .head button { flex: none; padding: 4px var(--s3); font-size: var(--f-s); }
 #grade .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--s2); margin: 0 calc(-1 * var(--s3)) var(--s1); padding: var(--s1) var(--s3); background: var(--bg); touch-action: none; }
 #grade { transition: translate var(--tool) var(--ease); }
-/* the chain of nodes */
-#grade-nodes { display: flex; align-items: center; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain; padding: var(--s1) 0 var(--s2); scrollbar-width: none; font-size: var(--f-xs); } #grade-nodes::-webkit-scrollbar { display: none; }
-#grade-nodes .from { flex: none; color: var(--muted); }
-#grade-nodes .node { position: relative; flex: none; display: flex; align-items: center; background: var(--card); border-radius: 10px; }
-#grade-nodes .node::before { content: ''; position: absolute; right: 100%; width: 14px; height: 2px; background: var(--line); }
-#grade-nodes button { min-height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 var(--s2); background: none; color: var(--text); font-size: var(--f-s); }
-#grade-nodes .pick i { min-width: 18px; font-style: normal; color: var(--muted); }
-#grade-nodes .pick[aria-pressed=true] { background: rgb(90 162 255 / .16); color: var(--accent); }
-#grade-nodes .power { width: 40px; justify-content: center; padding: 0; color: var(--muted); } #grade-nodes .power[aria-pressed=true] { color: var(--accent); }
-#grade-nodes .power svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-#grade-nodes .node.off .pick { opacity: .45; }
 #grade-tabs { display: flex; gap: var(--s1); }
 #grade-tabs button { padding: 4px var(--s2); border-radius: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-size: var(--f-m); font-weight: 600; }
 #grade-tabs button[aria-pressed=true] { border-bottom-color: var(--accent); color: var(--text); }
