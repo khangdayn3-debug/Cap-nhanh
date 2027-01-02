@@ -159,7 +159,7 @@ final class Painter {
             if let data = table(s.pro?[kind]) { out = looked(out, data, side) }
             if let names = s.near?[kind], names.count == 3, let far = table(names[0]), let into = table(names[1]), let back = table(names[2]) {
                 // light and shadow go by the neighbourhood, whose edges are kept: inside it every difference stays as it was
-                let push = looked(mixed(out, even(out, W / 36), s.amount ?? 1), far, side), k = 8 / 17.52 // stops on ACEScct
+                let push = looked(mixed(out, even(out, W / 36), s.amount ?? 1), far, side), k = 8.0 / 18 // the stops of gradedNear()
                 func scaled(_ image: CIImage, _ k: Double, _ plus: Double) -> CIImage {
                     image.applyingFilter("CIColorMatrix", parameters: ["inputRVector": CIVector(x: k, y: 0, z: 0, w: 0), "inputGVector": CIVector(x: 0, y: k, z: 0, w: 0), "inputBVector": CIVector(x: 0, y: 0, z: k, w: 0), "inputBiasVector": CIVector(x: plus, y: plus, z: plus, w: 0)])
                 }
