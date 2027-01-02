@@ -93,7 +93,7 @@ const tints = async (say, shot, go, nap) => {
       const swipe = async points => { const r = $('#frame').getBoundingClientRect(); for (const [i, [x, y]] of [...points, points.at(-1)].entries()) { $('#overlay').dispatchEvent(new PointerEvent(!i ? 'pointerdown' : i === points.length ? 'pointerup' : 'pointermove', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(30); } };
       await swipe([[0.05, 0.65], [0.3, 0.55], [0.5, 0.52], [0.7, 0.55], [0.95, 0.65]]); await put('bright', -80);
       open('window'); await swipe([[0.5, 0.52], [0.5, 0.45], [0.5, 0.4]]); await chip('Cong'); await nap(300); await shot('mask');
-      say(`drawn mask: ${$('#grade-extra .hint')?.textContent.startsWith('Kéo điểm') ? 'a line' : 'NOTHING'}`); await chip('Đảo vùng'); await chip('Đảo vùng');
+      say(`drawn mask: ${[...document.querySelectorAll('#grade-extra .hint')].some(h => h.textContent.startsWith('Kéo điểm')) ? 'a line' : 'NOTHING'}`); await chip('Đảo vùng'); await chip('Đảo vùng');
     }]];
   const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 2130 }), ctx = c.getContext('2d');
   for (const [i, [name, act]] of all.entries()) {
@@ -102,6 +102,7 @@ const tints = async (say, shot, go, nap) => {
     ctx.drawImage(img, i % 4 * 300, Math.floor(i / 4) * 533, 300, 533); ctx.font = '30px sans-serif'; ctx.fillStyle = '#ff0'; ctx.fillText(name, i % 4 * 300 + 6, Math.floor(i / 4) * 533 + 32);
     await back(); // the layer of a mask or of the person goes, and with it the showing
   }
+  await put('satur', -100); await nap(900); // the masks are gone by now: something to take away
   const pale = await grab(); $('#bare').click(); await nap(900);
   const bare = await grab(); $('#bare').click(); await nap(900);
   say(`without colours: ${bare !== pale ? 'another picture' : 'THE SAME'}, back again: ${await grab() === pale ? 'yes' : 'NO'}`);
