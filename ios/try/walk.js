@@ -76,7 +76,8 @@ globalThis.walk = async (say, shot, reload) => {
 const tints = async (say, shot, go, nap) => {
   const $ = s => document.querySelector(s), grab = async () => JSON.parse(await webkit.messageHandlers.core.postMessage({ what: 'grab', json: '{"w":300}' }));
   if (!globalThis.webkit?.messageHandlers?.core) return;
-  await go(13); $('#grade-tool').click(); await nap(300); await shot('adjust'); $('[data-grade=filter]').click(); await nap(300); await shot('filter'); $('[data-grade=adjust]').click();
+  await go(13); await nap(3000); await go(12.8); await go(13); // a load that ends late leaves the picture of an earlier moment: seek again
+  $('#grade-tool').click(); await nap(300); await shot('adjust'); $('[data-grade=filter]').click(); await nap(300); await shot('filter'); $('[data-grade=adjust]').click();
   const turn = (e, v) => { e.value = v; for (const k of ['input', 'change']) e.dispatchEvent(new Event(k)); }, open = k => $(`[data-control=${k}]`).click();
   const put = async (k, v) => { open(k); await nap(50); turn($('#grade-value input'), v); await nap(50); }, chip = async text => { [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === text).click(); await nap(100); };
   const touch = async (x, y) => { const r = $('#frame').getBoundingClientRect(); $('#overlay').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(500); };
@@ -102,6 +103,7 @@ const tints = async (say, shot, go, nap) => {
     ctx.drawImage(img, i % 4 * 300, Math.floor(i / 4) * 533, 300, 533); ctx.font = '30px sans-serif'; ctx.fillStyle = '#ff0'; ctx.fillText(name, i % 4 * 300 + 6, Math.floor(i / 4) * 533 + 32);
     await back(); // the node of a mask or of the person goes, and with it the showing
   }
+  await put('bright', -40); await nap(900); // the nodes of the last pictures are gone: colours to switch off
   const pale = await grab(); $('#bare').click(); await nap(900);
   const bare = await grab(); $('#bare').click(); await nap(900);
   say(`without colours: ${bare !== pale ? 'another picture' : 'THE SAME'}, back again: ${await grab() === pale ? 'yes' : 'NO'}`);
