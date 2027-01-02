@@ -150,10 +150,18 @@ const tints = async (say, shot, go, nap) => {
     $('#ai-take').click(); await until('a picture', () => $('#ai-frames img')); await go(9); await nap(600); $('#ai-take').click(); await until('two pictures', () => document.querySelectorAll('#ai-frames img').length === 2); await go(13); await nap(600);
     const before = await now(), img = document.querySelectorAll('#ai-frames img')[1]; say('advice, sent: ' + await cells(img.src)); say('advice, seen: ' + await cells(before)); say(`advice: ${document.querySelectorAll('#ai-frames img').length} pictures of ${img?.naturalWidth}x${img?.naturalHeight}, ${Math.round(img?.src.length * 0.75 / 1024)} KB; ${$('#ai-why').textContent}`);
     $('#ai-save').click(); await until('saving', () => note().startsWith('Đã lưu')); $('#ai-copy').click(); await until('copying pictures', () => note().includes('ảnh. Dán')); $('#ai-prompt').click(); await until('copying words', () => note().startsWith('Đã chép prompt')); await shot('advice');
+    { // a picture whose colours are wanted
+      const p = Object.assign(document.createElement('canvas'), { width: 400, height: 300 }), x = p.getContext('2d'), sky = x.createLinearGradient(0, 0, 0, 300); sky.addColorStop(0, '#275a7f'); sky.addColorStop(0.6, '#d6a46c'); sky.addColorStop(1, '#2a1c14'); x.fillStyle = sky; x.fillRect(0, 0, 400, 300);
+      const d = new DataTransfer(); d.items.add(new File([await new Promise(r => p.toBlob(r))], 'mau.png', { type: 'image/png' })); $('#ai-model-file').files = d.files; $('#ai-model-file').dispatchEvent(new Event('change')); await until('the model', () => $('#ai-model img'));
+      $('#ai-save').click(); await until('saving the sheet', () => note().startsWith('Đã lưu 1 ảnh')); $('#ai-copy').click(); await until('copying the sheet', () => note().startsWith('Đã chép 1 ảnh')); $('#ai-prompt').click(); await until('copying words', () => note().startsWith('Đã chép prompt')); await shot('model');
+    }
     write('#ai-json', '{"pro":{"ev":99}, "mask":{}}'); $('#ai-check').click(); say('advice refused: ' + [...document.querySelectorAll('#ai-out li')].map(l => l.textContent).join(' / '));
     write('#ai-json', '{"schema":"capnhanh-color/1","note":"Sáng và ấm hơn.","pro":{"ev":0.6,"kel":20},"basic":{"contrast":8},"pro_hsl":{"orange":{"sat":20}}}'); $('#ai-check').click(); await shot('advised');
     $('#ai-out .primary').click(); await nap(300); const after = await now(); await shot('applied'); [...document.querySelectorAll('#ai-out button')].at(-1).click(); await nap(300); const undone = await now();
-    say(`advice: ${after === before ? 'THE SAME' : 'another picture'}, undone: ${undone === before ? 'as before' : 'NOT as before'}`); $('#redo').click(); await nap(300); say(`advice again: ${await now() === after ? 'the same picture' : 'NOT the same'}`); $('[data-grade=adjust]').click();
+    say(`advice: ${after === before ? 'THE SAME' : 'another picture'}, undone: ${undone === before ? 'as before' : 'NOT as before'}`); $('#redo').click(); await nap(300); say(`advice again: ${await now() === after ? 'the same picture' : 'NOT the same'}`);
+    $('#ai-again').click(); await until('the second turn', () => !$('#ai-next').hidden && $('#ai-again').hidden); const seen = document.querySelectorAll('#ai-frames img')[1]; say('advice, second turn sent: ' + await cells(seen.src)); say('advice, second turn seen: ' + await cells(await now()));
+    write('#ai-say', 'Da còn hơi đỏ.'); $('#ai-copy').click(); await until('copying the second sheet', () => note().startsWith('Đã chép 1 ảnh')); $('#ai-prompt').click(); await until('the words of the second turn', () => note().startsWith('Đã chép prompt lượt 2')); await shot('turn2');
+    $('[data-grade=adjust]').click();
   }
   $('#grade-done').click(); await nap(300);
 };

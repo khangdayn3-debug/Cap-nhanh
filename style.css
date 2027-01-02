@@ -226,12 +226,12 @@ html:not(.native) :is(#grade-tool, #mask-tool, #part-tool) { display: none; } /*
 #grade[data-view=filter] :is(#grade-value, #grade-extra, #grade-controls, .hint:not(#lut-note)) { display: none; }
 /* advice from a chat */
 #grade:not([data-view=ai]) #ai, #grade[data-view=ai] > :is(.head, .hint, #lut-strength, #grade-value, #grade-extra), #grade[data-view=ai] #grade-controls { display: none; }
-#ai { display: grid; gap: var(--s2); padding-bottom: var(--s3); } #ai > :is(b, label) { margin-top: var(--s2); font-size: var(--f-s); font-weight: 600; }
+#ai { display: grid; gap: var(--s2); padding-bottom: var(--s3); } #ai-next { display: grid; gap: var(--s2); } #ai-next[hidden] { display: none; } #ai > :is(b, label), #ai-turn { margin-top: var(--s2); font-size: var(--f-s); font-weight: 600; }
 #ai textarea { width: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r2); background: var(--card); color: var(--text); font: inherit; font-size: 16px; resize: vertical; } #ai-json { font-family: ui-monospace, monospace; } /* 16px: below that iOS zooms into the page */
 #ai .pick { font-weight: 400; } #ai select { min-width: 0; font-size: var(--f-s); } #ai .hint { text-align: left; }
-#ai-frames { display: flex; gap: var(--s2); overflow-x: auto; } #ai-frames:empty { display: none; }
-#ai-frames .shot { position: relative; flex: none; display: grid; gap: 2px; justify-items: center; } #ai-frames img { height: 104px; border-radius: var(--r1); } #ai-frames small { color: var(--muted); font-size: var(--f-xs); }
-#ai-frames button { position: absolute; top: 0; right: 0; width: 36px; min-height: 36px; padding: 0; border-radius: 50%; background: rgb(0 0 0 / .6); }
+#ai .shots { display: flex; gap: var(--s2); overflow-x: auto; } #ai .shots:empty { display: none; }
+#ai .shot { position: relative; flex: none; display: grid; gap: 2px; justify-items: center; } #ai .shot img { height: 104px; border-radius: var(--r1); } #ai .shot small { color: var(--muted); font-size: var(--f-xs); }
+#ai .shot button { position: absolute; top: 0; right: 0; width: 36px; min-height: 36px; padding: 0; border-radius: 50%; background: rgb(0 0 0 / .6); }
 #ai .sends { display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: var(--s2); } #ai .sends button { padding: var(--s2); font-size: var(--f-s); }
 #ai :is(p, ul) { margin: 0; font-size: var(--f-s); overflow-wrap: anywhere; } #ai ul { padding-left: 1.2em; } #ai .error { color: var(--danger); } #ai .good { color: var(--ok); }
 #ai-out { display: grid; gap: var(--s2); font-size: var(--f-s); } #ai-out:empty { display: none; } #ai-out .said { padding: var(--s2) var(--s3); border-radius: var(--r1); background: var(--card); white-space: pre-line; }
