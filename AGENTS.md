@@ -17,6 +17,7 @@ App là một trang web (JavaScript thuần + Vite, không framework) chạy tro
 - Thanh trượt trong các bảng được tô từ số 0 bằng `lit()` trong `main.js`.
 - `color.js`: toán màu. `grade.js`: bảng Chỉnh màu và kế hoạch màu gửi sang Swift. `presets.js`: preset. `like.js`: tạo LUT theo ảnh mẫu (so khung hình đang dừng, chưa chỉnh màu, với ảnh).
 - `engine.js`: engine màu chuyên nghiệp (tab Pro), tính trên ánh sáng trước các thanh CapCut. `pro.js`: tab Pro. `scopes.js`: biểu đồ. `aces.js`: bảng ACES 2.0 do OpenColorIO tính, không sửa tay. Đọc `docs/COLOR_PIPELINE.md` trước khi sửa; tiến độ ở `docs/IMPLEMENTATION_PROGRESS.md`.
+- `advice.js`, `assist.js`: tab Trợ lý AI (không có API): tạo prompt từ chính danh sách thanh của app, đọc JSON dán vào, chỉ xoay các thanh của lớp đang chỉnh. Thêm hay đổi một thanh thì thêm lời giải thích vào `MEANS`, `npm test` sẽ nhắc. Xem `docs/AI_ASSISTANT.md`.
 - `film.js`: gửi kế hoạch cho app iPhone. `player.js`, `render.js`: xem trước và xuất video trong trình duyệt.
 - `ios/Film.swift`: AVFoundation, xem trước và xuất. `ios/Look.swift`: vẽ từng khung hình bằng Core Image. `ios/Log.swift`: Apple Log và HLG. `ios/Matte.swift`: tách người. `ios/Track.swift`: bám theo vật. `ios/Stage.swift`: khung xem trước.
 - `worker.js`, `wrangler.jsonc`: bản web trên Cloudflare.

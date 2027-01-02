@@ -45,5 +45,11 @@ Tứ diện chính xác hơn khoảng một phần ba, nhưng GPU đang dùng b�
 | Apple Log: ACES 2.0 và bão hoà | 0,23 | 0,72 |
 | Apple Log: AgX | 0,13 | 0,64 |
 | HLG: Film | 0,18 | 0,34 |
+| Rec.709: giữ chi tiết sáng tối | 0,62 | 1,56 |
+| Apple Log: giữ chi tiết sáng tối, EV, bão hoà | 0,38 | 0,87 |
 
-"Giữ chi tiết sáng tối": bản đầu sai (không có tác dụng, rồi lệch tới 32/255 ở vùng tối). Đã đổi sang cộng theo stop; mô phỏng ba bảng trên máy tính lệch nhiều nhất 3,9/255 (màu xanh đậm) ở Rec.709 và 0,9/255 ở Apple Log. Giá trị dưới mức đen tuyệt đối được đưa về đen.
+"Giữ chi tiết sáng tối" từng sai hai lần (không có tác dụng, rồi lệch tới 32/255 ở vùng tối); đã đổi sang cộng theo stop, số trên là sau khi sửa. Giá trị dưới mức đen tuyệt đối được đưa về đen.
+
+## Trên iPhone giả lập (bản 3.3)
+
+Kéo Phơi sáng thì hình đổi, kéo về 0 thì hình y như cũ; ACES 2.0 đổi hình; biểu đồ đọc được khung hình thật. Chưa thử việc lưu file LUT qua bảng chia sẻ.

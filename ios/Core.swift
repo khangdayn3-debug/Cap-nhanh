@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 import WebKit
 
 @MainActor final class Core: NSObject, WKScriptMessageHandlerWithReply, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
-    struct Ask: Decodable { let path, key, name, type, text, data, kind: String?; let t, x, y, w, h, step, from, to: Double?; let most, count: Int?; let play: Bool?; let plan: Plan?; let screen: Screen?; let grade: Grade?; let keys: [[Double]]? }
+    struct Ask: Decodable { let path, key, name, type, text, data, kind: String?; let t, x, y, w, h, step, from, to: Double?; let most, count: Int?; let play: Bool?; let plan: Plan?; let screen: Screen?; let grade: Grade?; let keys: [[Double]]?; let paths: [String]? }
     struct Box: Encodable { let path: String }
     struct Spot: Encodable { let t: Double }
     struct Wits: Encodable { let ear: Bool; let mind: String? }
@@ -125,6 +125,15 @@ import WebKit
         case "export": return try await export(need(a.plan), name: a.name ?? "video")
         case "stop": job?.cancel(); search?.cancel(); chase?.cancel()
         case "save": try await save(file())
+        case "copy":
+            if let text = a.text { UIPasteboard.general.string = text } else {
+                let pictures = try need(a.paths).map { [UTType.jpeg.identifier: try Data(contentsOf: Shelf.place($0))] }
+                guard !pictures.isEmpty else { throw Trouble("Chưa có ảnh để chép.") }
+                UIPasteboard.general.setItems(pictures)
+            }
+            #if PROBE
+            note("clipboard: \(UIPasteboard.general.string?.count ?? 0) letters, \(UIPasteboard.general.images?.count ?? 0) pictures")
+            #endif
         case "share":
             var url = try file()
             if let name = a.name { // a file of the page has no name of its own yet
@@ -159,11 +168,14 @@ import WebKit
     }
 
     private func save(_ url: URL) async throws {
+        let still = UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) ?? false
         #if PROBE
-        try FileManager.default.copyItem(at: url, to: URL.documentsDirectory.appending(path: "out.mp4")); return
+        let to = URL.documentsDirectory.appending(path: still ? "out.jpg" : "out.mp4")
+        try? FileManager.default.removeItem(at: to)
+        try FileManager.default.copyItem(at: url, to: to); return
         #else
-        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { throw Trouble("App chưa được phép lưu vào Ảnh. Hãy bật trong Cài đặt, hoặc bấm Chia sẻ.") }
-        try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) }
+        guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else { throw Trouble("App chưa được phép lưu vào Ảnh. Hãy bật trong Cài đặt, hoặc bấm \(still ? "Chép ảnh" : "Chia sẻ").") }
+        try await PHPhotoLibrary.shared().performChanges { _ = still ? PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url) : PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) }
         #endif
     }
 

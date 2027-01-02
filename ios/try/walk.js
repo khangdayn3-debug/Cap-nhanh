@@ -12,6 +12,7 @@ globalThis.walk = async (say, shot, reload) => {
   const clock = () => { const [m, s, d = 0] = $('#time').textContent.split(/[:,]/); return m * 60 + +s + d / 10; };
   const go = async t => { await till('second ' + t, () => { $('#strip').scrollLeft = t * 62; return Math.abs(clock() - t) < 0.11; }); await nap(500); }, kind = n => [...document.querySelectorAll('#cross-kinds button')].find(b => b.textContent.includes(n)).click();
   const pieces = () => ['main', 'fx'].map(l => l + ' ' + [...document.querySelectorAll('.piece.' + l)].map(e => (parseFloat(e.style.left) / 62).toFixed(2) + '+' + (parseFloat(e.style.width) / 62).toFixed(2)).join(' ')).join(' | ');
+  const held = () => { $('#grade-tool').click(); $('[data-grade=ai]').click(); $('#ai-json').value = '{"pro":{"ev":0,"kel":0},"basic":{"contrast":0},"pro_hsl":{"orange":{"sat":0}}}'; $('#ai-check').click(); const said = [...document.querySelectorAll('#ai-out .turns output')].map(o => o.textContent).join(', '); $('[data-grade=adjust]').click(); $('#grade-done').click(); return said; }; // the advised dials as they are now
   const second = sessionStorage.again;
   if (second) {
     const row = await till('the saved project', () => $('#projects .open'));
@@ -20,6 +21,7 @@ globalThis.walk = async (say, shot, reload) => {
     await till('the project', () => !$('#editor').hidden && document.querySelectorAll('.cue').length); await nap(2500);
     $('[data-tab=cut]').click(); await nap(1500);
     say('opened again: ' + pieces() + ' ' + $('#total').textContent + ' thumbs ' + document.querySelectorAll('.tiles i').length); await shot('again');
+    if (globalThis.webkit?.messageHandlers?.core) { await go(13); say('advice after opening again: ' + held() + '; ' + await cells()); }
     return true;
   }
   say(JSON.stringify({ secure: isSecureContext, page: innerWidth + 'x' + innerHeight, top: getComputedStyle($('#editor')).paddingTop }));
@@ -63,6 +65,7 @@ globalThis.walk = async (say, shot, reload) => {
   $('#full').click(); await nap(900); await shot('full'); $('#full').click(); await nap(600);
   $('#res').click(); await nap(300);
   if ($('#size').open) { say([...document.querySelectorAll('#size small')].map(s => s.textContent).join(' / ')); await shot('size'); $('#size [value="1080"]').click(); await nap(300); }
+  if (globalThis.webkit?.messageHandlers?.core) { await go(13); say('advice before the export: ' + held() + '; ' + await cells()); }
   t0 = performance.now(); $('#export').click(); const seen = [];
   const said = await till('the export', () => { const s = $('#status-text').textContent; if (s !== seen.at(-1)) seen.push(s); return /^(Xong|Xuất lỗi)/.test(s) && s; }, 420); // a simulated phone has no chip for 10-bit video
   say(said + ' after ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s; ' + seen.slice(0, 3).join(' / ')); await shot('done');
@@ -72,6 +75,12 @@ globalThis.walk = async (say, shot, reload) => {
   return false;
 };
 
+/** The mean colours of nine parts of the picture on show, to be held against those of the finished video. */
+const cells = async () => {
+  const img = new Image(); img.src = JSON.parse(await webkit.messageHandlers.core.postMessage({ what: 'grab', json: '{"w":300,"step":1}' })); await img.decode();
+  const w = img.naturalWidth, h = img.naturalHeight, c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d'); x.drawImage(img, 0, 0);
+  return 'cells ' + [0, 1, 2].flatMap(j => [0, 1, 2].map(i => { const d = x.getImageData(Math.round(i * w / 3), Math.round(j * h / 3), Math.floor(w / 3), Math.floor(h / 3)).data, s = [0, 0, 0]; for (let p = 0; p < d.length; p += 4) for (let k = 0; k < 3; k++) s[k] += d[p + k]; return s.map(v => (v / (d.length / 4)).toFixed(1)).join(' '); })).join(' | ');
+};
 /** Every colour effect on the photo of a person, side by side on one picture. */
 const tints = async (say, shot, go, nap) => {
   const $ = s => document.querySelector(s), grab = async () => JSON.parse(await webkit.messageHandlers.core.postMessage({ what: 'grab', json: '{"w":300}' }));
@@ -93,7 +102,7 @@ const tints = async (say, shot, go, nap) => {
       const swipe = async points => { const r = $('#frame').getBoundingClientRect(); for (const [i, [x, y]] of [...points, points.at(-1)].entries()) { $('#overlay').dispatchEvent(new PointerEvent(!i ? 'pointerdown' : i === points.length ? 'pointerup' : 'pointermove', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(30); } };
       await swipe([[0.05, 0.65], [0.3, 0.55], [0.5, 0.52], [0.7, 0.55], [0.95, 0.65]]); await put('bright', -80);
       open('window'); await swipe([[0.5, 0.52], [0.5, 0.45], [0.5, 0.4]]); await chip('Cong'); await nap(300); await shot('mask');
-      say(`drawn mask: ${$('#grade-extra .hint')?.textContent.startsWith('Kéo điểm') ? 'a line' : 'NOTHING'}`); await chip('Đảo vùng'); await chip('Đảo vùng');
+      say(`drawn mask: ${[...document.querySelectorAll('#grade-extra .hint')].some(h => h.textContent.startsWith('Kéo điểm')) ? 'a line' : 'NOTHING'}`); await chip('Đảo vùng'); await chip('Đảo vùng');
     }]];
   const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 2130 }), ctx = c.getContext('2d');
   for (const [i, [name, act]] of all.entries()) {
@@ -102,6 +111,7 @@ const tints = async (say, shot, go, nap) => {
     ctx.drawImage(img, i % 4 * 300, Math.floor(i / 4) * 533, 300, 533); ctx.font = '30px sans-serif'; ctx.fillStyle = '#ff0'; ctx.fillText(name, i % 4 * 300 + 6, Math.floor(i / 4) * 533 + 32);
     await back(); // the layer of a mask or of the person goes, and with it the showing
   }
+  await put('satur', -100); await nap(900); // the masks are gone by now: something to take away
   const pale = await grab(); $('#bare').click(); await nap(900);
   const bare = await grab(); $('#bare').click(); await nap(900);
   say(`without colours: ${bare !== pale ? 'another picture' : 'THE SAME'}, back again: ${await grab() === pale ? 'yes' : 'NO'}`);
@@ -132,5 +142,17 @@ const tints = async (say, shot, go, nap) => {
   }
   $('#grade-done').click(); document.querySelector('#tools [data-presets]').click(); await nap(300); await shot('preset'); $('#presets-close').click(); $('#grade-tool').click(); await nap(200);
   c.style.cssText = 'position:fixed;inset:0;margin:auto;width:100%;z-index:99;background:#000'; document.body.append(c); await nap(300); await shot('tints'); c.remove();
-  $('#grade-reset').click(); await nap(200); $('#grade-done').click(); await nap(300);
+  $('#grade-reset').click(); await nap(900);
+  { // advice from a chat; it stays on for the export
+    const before = await grab(), write = (id, text) => { $(id).value = text; $(id).dispatchEvent(new Event('input')); }, until = async (what, test) => { for (let i = 0; i < 50 && !test(); i++) await nap(200); if (!test()) say(`advice: ${what} NOT done: ${$('#ai-note').textContent}`); }, note = () => $('#ai-note').textContent;
+    $('[data-grade=ai]').click(); await nap(200); write('#ai-wish', 'Da tự nhiên, sáng hơn một chút, nền hơi ấm.');
+    $('#ai-take').click(); await until('a picture', () => $('#ai-frames img')); await go(9); await nap(600); $('#ai-take').click(); await until('two pictures', () => document.querySelectorAll('#ai-frames img').length === 2); await go(13); await nap(600);
+    const img = $('#ai-frames img'); say(`advice: ${document.querySelectorAll('#ai-frames img').length} pictures of ${img?.naturalWidth}x${img?.naturalHeight}, ${Math.round(img?.src.length * 0.75 / 1024)} KB; ${$('#ai-why').textContent}`);
+    $('#ai-save').click(); await until('saving', () => note().startsWith('Đã lưu')); $('#ai-copy').click(); await until('copying pictures', () => note().includes('ảnh. Dán')); $('#ai-prompt').click(); await until('copying words', () => note().startsWith('Đã chép prompt')); await shot('advice');
+    write('#ai-json', '{"pro":{"ev":99}, "mask":{}}'); $('#ai-check').click(); say('advice refused: ' + [...document.querySelectorAll('#ai-out li')].map(l => l.textContent).join(' / '));
+    write('#ai-json', '{"schema":"capnhanh-color/1","note":"Sáng và ấm hơn.","pro":{"ev":0.6,"kel":20},"basic":{"contrast":8},"pro_hsl":{"orange":{"sat":20}}}'); $('#ai-check').click(); await shot('advised');
+    $('#ai-out .primary').click(); await nap(1200); const after = await grab(); await shot('applied'); [...document.querySelectorAll('#ai-out button')].at(-1).click(); await nap(1500); const undone = await grab();
+    say(`advice: ${after === before ? 'THE SAME' : 'another picture'}, undone: ${undone === before ? 'as before' : 'NOT as before'}`); $('#redo').click(); await nap(1200); say(`advice again: ${await grab() === after ? 'the same picture' : 'NOT the same'}`); $('[data-grade=adjust]').click();
+  }
+  $('#grade-done').click(); await nap(300);
 };

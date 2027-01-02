@@ -21,7 +21,7 @@ import * as T from './timeline.js';
 import { makeGrade, gradePlan } from './grade.js';
 import * as presets from './presets.js';
 import { makePlayer } from './player.js';
-import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn, give, pickSounds } from './film.js';
+import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn, give, pickSounds, copy as toClipboard, keepPictures } from './film.js';
 import { native, named, Held, call, on as notice, haptic } from './lib/core.js';
 import { KINDS, drawPicture } from './transitions.js';
 import { makeStrip, peaksOf, PEAKS } from './strip.js';
@@ -294,6 +294,16 @@ function replay() {
 function rekey() { keyed = T.zooms(edit); if (native) player.zooms(keyed); }
 /** The kinds of files in the edit, for which tables of the Pro dials are made: 'plain', 'log' or 'hlg'. */
 const kinds = () => { const of = f => f?.kind || (f?.log ? 'log' : 'plain'), all = new Set([of(info), ...Object.values(project?.media || {}).filter(m => !m.type?.startsWith('audio/')).map(of)]); if (!all.has('log') && T.grades(edit).some(g => g.color.log?.mode === 'on')) all.add('log'); return [...all]; };
+/** What is filmed at t, for stateOf() in advice.js, or null where there is no picture. */
+function filmedAt(t) {
+  const list = T.shots(edit), s = list.find(s => t >= s.start && t < s.end) || list.findLast(s => !s.gap && Math.abs(s.end - t) < 0.1), of = s?.media ? project.media[s.media] : info;
+  return !s || s.gap ? null : { kind: of?.kind || (of?.log ? 'log' : 'plain'), still: !!s.still, mixed: [info, ...Object.values(project.media || {})].some(f => f?.log) };
+}
+/** The picture on show with its colours, as large as a chat needs. */
+async function showing() {
+  if (!player.paused) { player.pause(); await new Promise(r => setTimeout(r, 400)); }
+  return player.frame?.() ?? null;
+}
 /** Sends the colours to the iPhone app; the film stays as it is. */
 function recolor(quick) { if (native) player.grade(gradePlan(edit, grade?.shown(), quick, kinds(), grade?.watching())); grade?.compare(); }
 $('#play').onclick = () => { until = Infinity; player.paused ? player.play() : player.pause(); };
@@ -324,7 +334,7 @@ const LAYOUTS = [{ name: 'Hai dòng' }, { name: 'Một dòng', single: true }, {
 const nextLayout = () => { const all = mark => chosenCues().every(c => c.words[0][mark]); return !chosenCues().length ? 1 : all('upright') ? 0 : all('single') ? 2 : 1; };
 const chosenCues = () => cutting() ? strip.cues.map(i => cues[i]).filter(Boolean) : [];
 grade = makeGrade({
-  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, redraw: draw, bare: on => on ? player.grade({ side: 2, cubes: {}, spans: [] }) : recolor(), taste: (x, y) => player.taste(x, y), follow: (...a) => player.follow(...a), still: () => player.still?.(), log: () => !!info?.log, give: f => native ? give(f) : share(f), scope: before => player.values ? player.values(before) : Promise.resolve(null), title: () => `Cap Nhanh ${file?.name?.replace(/\.[^.]+$/, '') || ''}`.trim(), choose: s => strip.choose(s), fail: text => status(text, { error: true }),
+  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, redraw: draw, bare: on => on ? player.grade({ side: 2, cubes: {}, spans: [] }) : recolor(), taste: (x, y) => player.taste(x, y), follow: (...a) => player.follow(...a), still: () => player.still?.(), log: () => !!info?.log, give: f => native ? give(f) : share(f), scope: before => player.values ? player.values(before) : Promise.resolve(null), title: () => `Cap Nhanh ${file?.name?.replace(/\.[^.]+$/, '') || ''}`.trim(), ai: { source: filmedAt, frame: showing, copy: toClipboard, save: keepPictures, undo: () => $('#undo').click(), id: () => project?.id }, choose: s => strip.choose(s), fail: text => status(text, { error: true }),
   commit() { keep(); recolor(); $('#export').disabled = !ready() || !!job; strip.draw(); }
 });
 /* Presets: all adjustments of one video for the next ones. */
