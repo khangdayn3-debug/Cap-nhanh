@@ -223,3 +223,22 @@ export function parseCube(text) {
   for (let i = 0; i < 33 ** 3; i++) small.set(lookUp(big, i % 33 / 32, Math.floor(i / 33) % 33 / 32, Math.floor(i / 1089) / 32).map(v => Math.round(v * 65535)), i * 3);
   return { size: 33, data: small };
 }
+
+/** A log recording made into colours of a screen, as ios/Log.swift does it: 'wide' keeps it grey and only turns its BT.2020 colours into BT.709, 'log' develops it with the dials of Delog (-1 to 1). */
+export function developed([...rgb], code, { ev = 0, warm = 0, green = 0, bite = 0 } = {}) {
+  if (code === 'plain') return rgb;
+  const wide = code === 'wide', light = v => wide ? Math.max(0, v) ** 2.2 : v >= 47.28711236 * (0.01 + 0.05641088) ** 2 ? 2 ** ((v - 0.69336945) / 0.08550479) - 0.00964052 : Math.sqrt(Math.max(0, v) / 47.28711236) - 0.05641088; // Apple Log Profile White Paper
+  const n = 1.2 + 0.35 * Math.max(-1, Math.min(1, bite)), shown = 0.118, peak = light(1) ** n, g = 0.18 ** n, s = g * (1 - shown) / (shown - g / peak), a = (peak + s) / peak;
+  const tone = x => x <= 0 ? 0 : wide ? Math.min(1, x) ** (1 / 2.2) : Math.min(1, a * x ** n / (x ** n + s)) ** (1 / 2.4);
+  const gain = [2 ** (0.5 * warm + 0.15 * green), 2 ** (-0.3 * green), 2 ** (-0.5 * warm + 0.15 * green)], bright = 2 ** (3 * ev) / (0.2627 * gain[0] + 0.678 * gain[1] + 0.0593 * gain[2]);
+  const [r, G, b] = rgb.map((v, i) => light(v) * gain[i] * bright), out = [1.6605 * r - 0.5876 * G - 0.0728 * b, -0.1246 * r + 1.1329 * G - 0.0083 * b, -0.0182 * r - 0.1006 * G + 1.1187 * b], most = Math.max(...out);
+  const held = c => { const far = (most - c) / most; return far <= 0.75 ? c : most * 0.25 * Math.exp(-(far - 0.75) / 0.25); };
+  return most > 0 ? out.map(c => tone(held(c))) : [0, 0, 0];
+}
+/** A rule as the text of a .cube file, red fastest. Plain letters only: not every camera app reads others. */
+export function cubeText(rule, title, n = CUBE) {
+  const t = tableFor(rule, n), lines = [`TITLE "${plainName(title)}"`, `LUT_3D_SIZE ${n}`, ''];
+  for (let i = 0; i < t.length; i += 4) lines.push([t[i], t[i + 1], t[i + 2]].map(v => clamp(v).toFixed(6)).join(' '));
+  return lines.join('\n') + '\n';
+}
+export const plainName = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^\w .-]+/g, '-').replace(/^[ .-]+|[ .-]+$/g, '').slice(0, 60) || 'Cap Nhanh';

@@ -118,3 +118,5 @@ export const pick = async kind => held(await call('pick', { kind }));
 export const pickSounds = async () => (await call('pick', { kind: 'sound' })).map(held);
 export const keep = file => call('save', { path: file.path });
 export const share = file => call('share', { path: file.path });
+/** A small file made by the page, under its own name. */
+export const give = async file => call('share', { path: await pathOf(file), name: file.name });

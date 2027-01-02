@@ -21,7 +21,7 @@ import * as T from './timeline.js';
 import { makeGrade, gradePlan } from './grade.js';
 import * as presets from './presets.js';
 import { makePlayer } from './player.js';
-import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn, pickSounds } from './film.js';
+import { makeFilm, bakeAll, shoot, pick as fetchFile, keep as saveToPhotos, share as passOn, give, pickSounds } from './film.js';
 import { native, named, Held, call, on as notice, haptic } from './lib/core.js';
 import { KINDS, drawPicture } from './transitions.js';
 import { makeStrip, peaksOf, PEAKS } from './strip.js';
@@ -322,7 +322,7 @@ const LAYOUTS = [{ name: 'Hai dòng' }, { name: 'Một dòng', single: true }, {
 const nextLayout = () => { const all = mark => chosenCues().every(c => c.words[0][mark]); return !chosenCues().length ? 1 : all('upright') ? 0 : all('single') ? 2 : 1; };
 const chosenCues = () => cutting() ? strip.cues.map(i => cues[i]).filter(Boolean) : [];
 grade = makeGrade({
-  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, redraw: draw, bare: on => on ? player.grade({ side: 2, cubes: {}, spans: [] }) : recolor(), taste: (x, y) => player.taste(x, y), follow: (...a) => player.follow(...a), still: () => player.still?.(), log: () => !!info?.log, choose: s => strip.choose(s), fail: text => status(text, { error: true }),
+  edit: () => edit, time: () => player.time, sel: () => strip.sel, length: () => player.length, preview: recolor, redraw: draw, bare: on => on ? player.grade({ side: 2, cubes: {}, spans: [] }) : recolor(), taste: (x, y) => player.taste(x, y), follow: (...a) => player.follow(...a), still: () => player.still?.(), log: () => !!info?.log, give: f => native ? give(f) : share(f), title: () => `Cap Nhanh ${file?.name?.replace(/\.[^.]+$/, '') || ''}`.trim(), choose: s => strip.choose(s), fail: text => status(text, { error: true }),
   commit() { keep(); recolor(); $('#export').disabled = !ready() || !!job; strip.draw(); }
 });
 /* Presets: all adjustments of one video for the next ones. */

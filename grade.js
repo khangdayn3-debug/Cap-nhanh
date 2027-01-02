@@ -1,5 +1,5 @@
 // The panel of colour adjustments, and the plan of colours the iPhone app paints with.
-import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour, drawn, traced, lineArea, offLine } from './color.js';
+import { CONTROLS, HUES, STRAIGHT, CUBE, GLOW, WINDOW, cube, tableFor, match, skin, inTable, limited, tinted, changes, placed, bend, parseCube, windowAt, logged, colour, drawn, traced, lineArea, offLine, developed, cubeText, plainName } from './color.js';
 import { likeness, colours } from './like.js';
 import { grades, addLayer, lanes, gradeTarget } from './timeline.js';
 import { haptic } from './lib/core.js';
@@ -76,14 +76,30 @@ export function gradePlan(edit, show, quick) {
   return { side, cubes, spans: [...first, ...spans] };
 }
 
+/** Everything a table can hold of what the picture goes through at t: { rule: rgb => rgb on the colours as filmed, left: names of what it cannot hold }. In the order of Painter.frame() in ios/Look.swift. `log`: the video is a log recording. */
+export function wholeLook(edit, t, log) {
+  const on = grades(edit).filter(g => t >= g.start && t < g.end).map(g => g.color), left = new Set(), dials = { ev: 0, warm: 0, green: 0, bite: 0 }, name = k => CONTROLS.find(c => c[0] === k)[1];
+  for (const c of on.filter(logged)) for (const k of Object.keys(dials)) dials[k] += (c.log[k] || 0) / 100;
+  const code = on.some(logged) ? 'log' : log && !on.some(c => c.lut && lutOf(c.lut)) ? 'wide' : 'plain', steps = [];
+  for (const c of on) {
+    if (c.ground) left.add('Xoá nền');
+    if ((c.window || c.part) && changes({ ...c, ground: undefined, log: undefined })) { left.add(c.window ? 'Mask' : 'Tách người'); continue; } // a place, which a table knows nothing of
+    for (const k of Object.keys(placed(c))) if (CONTROLS.some(x => x[0] === k)) left.add(name(k));
+    if (!tinted(c)) continue;
+    const own = inTable(c), lut = lutOf(c.lut);
+    steps.push(c.key ? rgb => { const k = match(rgb, c.key), to = colour(rgb, own, lut); return rgb.map((v, i) => v + (to[i] - v) * k); } : rgb => colour(rgb, own, lut));
+  }
+  return { rule: rgb => steps.reduce((c, step) => step(c), developed(rgb, code, dials)), left: [...left], log: code !== 'plain' || !!log, empty: !steps.length && !on.some(logged) };
+}
+
 /* ---------- the panel ---------- */
 /**
  * `edit()`, `time()`, `sel()` (the chosen piece), `length()`; `preview(quick)` shows the edit as it is now; `commit()` keeps it;
  * `choose(sel)` chooses on the strip; `fail(text)`; `redraw()` draws what lies over the picture; `bare(on)` shows it without colours; `taste(x, y)` is the colour of the picture there;
  * `follow(window, from, to, told)` finds the path of what is in the window; `log()`: whether the video is a log recording;
- * `still()`: the address of the picture on show before the adjustments.
+ * `still()`: the address of the picture on show before the adjustments; `give(file)` hands a file to other apps; `title()`: the name of the video.
  */
-export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow }) {
+export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow, give, title }) {
   const box = $('#grade'), dial = $('#grade-value'), name = $('#grade-name'), extra = $('#grade-extra'), rail = $('#grade-controls');
   let control = 'bright', hue = 0, channel = 'all', waiting = 0, seen = false, aiming = false, copied = null, plain = false, chasing = null; // seen: the place is shown; aiming: the next tap on the picture picks a colour
   let mode = '', starting = false; // '' whole pictures; 'window', 'person' or 'back' the panel of one of them, 'part' before it is said which; `starting`: a new mask, not drawn yet
@@ -299,6 +315,18 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
       tell((flat ? 'Đã bật Delog trước khi lấy màu. ' : '') + (like.alike < 0.45 ? 'Ảnh mẫu khá khác cảnh này nên màu chỉ ngả nhẹ theo ảnh. Muốn giống hơn, dừng ở cảnh có màu gần với ảnh rồi tạo lại.' : 'Đã tạo màu theo ảnh. Kéo Độ mạnh LUT để tăng giảm.'));
     } catch (err) { tell(''); fail('Không tạo được màu theo ảnh: ' + (err.name === 'QuotaExceededError' ? 'bộ nhớ LUT đã đầy, xoá bớt LUT cũ.' : err.name === 'EncodingError' ? 'không đọc được ảnh này.' : err.message)); }
     finally { URL.revokeObjectURL(url); button.disabled = false; }
+  };
+  $('#lut-save').onclick = async () => {
+    const look = wholeLook(edit(), time(), log());
+    if (look.empty) return tell(look.left.length ? `Ở khung hình này chỉ có ${look.left.join(', ')}, LUT không chứa được.` : 'Khung hình này chưa có tinh chỉnh nào để xuất.');
+    const label = prompt('Đặt tên cho file LUT', plainName(title()))?.trim();
+    if (!label) return;
+    const file = plainName(label);
+    tell('Đang tạo LUT…'); await new Promise(r => setTimeout(r, 30));
+    try {
+      await give(new File([cubeText(look.rule, file)], file + '.cube', { type: 'application/octet-stream' }));
+      tell(`LUT này dành cho hình quay ${look.log ? 'Apple Log' : 'màu thường (Rec.709)'}.${look.left.length ? ` Không có trong LUT: ${look.left.join(', ')}.` : ''} Lưu vào Tệp, rồi trong Blackmagic Camera vào Settings → LUTs để nạp.`);
+    } catch (e) { tell(''); fail('Không xuất được LUT: ' + e.message); }
   };
   $('#lut-add').onclick = () => $('#lut-file').click();
   $('#lut-file').onchange = async e => {

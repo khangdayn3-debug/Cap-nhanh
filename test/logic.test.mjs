@@ -498,3 +498,23 @@ console.log('keyframes ok');
   assert.deepEqual([of('window', { lane: 'main', i: 0 }), of('', { lane: 'adjust', i: 1 })], [1, 1], 'a clip without a mask is passed over, a chosen layer is taken');
   console.log('panels of one kind ok');
 }
+{ // the whole look as a .cube file for a camera app
+  const { developed, cubeText, plainName, colour: paint, match: like } = await import('../color.js'), { wholeLook } = await import('../grade.js'), { fresh, addLayer } = await import('../timeline.js'), close = (a, b, e) => a.every((v, i) => Math.abs(v - b[i]) < e);
+  const swift = [0, 0, 0.113, 0.212, 0.346, 0.522, 0.718, 0.875, 0.963, 1]; // printed by ios/Log.swift on the Mac
+  assert.ok(swift.every((v, i) => close(developed([i / 9, i / 9, i / 9], 'log'), [v, v, v], 0.0011)), 'log is developed as on the phone');
+  assert.ok([0, 0.3, 0.7, 1].every(v => close(developed([v, v, v], 'wide'), [v, v, v], 0.001)), 'grey log stays as it was filmed');
+  const edit = fresh(10), key = { rgb: [0.7, 0.3, 0.2], wide: 40 }, mid = [0.5, 0.42, 0.38];
+  addLayer(edit, 0, 5, { log: { mode: 'on', ev: 20 } }); addLayer(edit, 0, 10, { contrast: 30, temp: 20, glow: 40 }); addLayer(edit, 0, 10, { key, satur: -60 }); addLayer(edit, 0, 10, { bright: -100, window: { shape: 'round' } }); addLayer(edit, 6, 10, { bright: 50 });
+  const now = wholeLook(edit, 2, true), keyed = c => { const to = paint(c, { satur: -60 }), k = like(c, key); return c.map((v, i) => v + (to[i] - v) * k); }, a = paint(developed(mid, 'log', { ev: 0.2 }), { contrast: 30, temp: 20 });
+  assert.ok(close(now.rule(mid), keyed(a), 1e-9), 'every layer in its order, a picked colour too');
+  assert.deepEqual([now.left, now.log, now.empty], [['Glow', 'Mask'], true, false], 'what a table cannot hold is named');
+  assert.ok(close(wholeLook(edit, 7, true).rule([0.4, 0.4, 0.4]), keyed(paint(paint([0.4, 0.4, 0.4], { bright: 50 }), { contrast: 30, temp: 20 })), 0.002), 'only the layers of that moment; log that was not developed stays grey');
+  assert.equal(wholeLook(fresh(10), 2, true).empty, true);
+  const text = cubeText(now.rule, 'Màu đẹp "1"'), read = parseCube(text), rows = text.trim().split('\n');
+  assert.deepEqual([rows[0], rows[1], rows.length, read.size], ['TITLE "Mau dep -1"', 'LUT_3D_SIZE 33', 3 + 33 ** 3, 33], 'a file that camera apps read');
+  let worst = 0, sum = 0, n = 0, seed = 7; const any = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (; n < 4000; n++) { const l = 0.15 + 0.75 * any(), c = [0, 1, 2].map(() => Math.max(0, Math.min(1, l + 0.16 * (any() - 0.5)))), x = now.rule(c), y = paint(c, {}, read); for (let i = 0; i < 3; i++) { const d = Math.abs(x[i] - y[i]); worst = Math.max(worst, d); sum += d / 3; } }
+  console.log(`whole look as a table ok: off by ${(sum / n * 255).toFixed(2)} on average, ${(worst * 255).toFixed(1)} at most of 255`);
+  assert.ok(sum / n < 0.004, 'the file says the same as the app');
+  assert.equal(plainName('Đêm/phố'), 'Dem-pho');
+}

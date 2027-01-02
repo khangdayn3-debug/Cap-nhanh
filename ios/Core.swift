@@ -126,7 +126,12 @@ import WebKit
         case "stop": job?.cancel(); search?.cancel(); chase?.cancel()
         case "save": try await save(file())
         case "share":
-            let sheet = UIActivityViewController(activityItems: [try file()], applicationActivities: nil)
+            var url = try file()
+            if let name = a.name { // a file of the page has no name of its own yet
+                let own = try Shelf.place("tmp/" + name.replacingOccurrences(of: "/", with: "-"))
+                if own != url { try? FileManager.default.removeItem(at: own); try FileManager.default.copyItem(at: url, to: own); url = own }
+            }
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
             sheet.popoverPresentationController?.sourceView = page.view
             page.present(sheet, animated: true)
         #if PROBE
