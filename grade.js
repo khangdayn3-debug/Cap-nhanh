@@ -131,7 +131,7 @@ export function wholeLook(edit, t, log) {
  * `follow(window, from, to, told)` finds the path of what is in the window; `log()`: whether the video is a log recording;
  * `scope(before)`: the picture on show as it is, { width, height, data }, or null;
  * `still()`: the address of the picture on show before the adjustments; `give(file)` hands a file to other apps; `title()`: the name of the video.
- * `ai`: { source(t), frame(), copy(what), save(pictures), undo(), id() } for the tab of advice, see assist.js.
+ * `ai`: { source(t), frame(), copy(what), save(pictures), undo(), id(), seek(t) } for the tab of advice, see assist.js.
  */
 export function makeGrade({ edit, time, sel, length, preview, commit, choose, fail, redraw, bare, taste, follow, log, still: shownNow, give, title, scope, ai }) {
   const box = $('#grade'), dial = $('#grade-value'), name = $('#grade-name'), extra = $('#grade-extra'), rail = $('#grade-controls');
@@ -183,7 +183,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, choose, fa
   }
   let watched = '';
   const pro = makePro($('#pro'), { color, set, done, slider, chips, scope, watch: k => { if (k !== undefined) { watched = k; preview(); } return watched; } });
-  const assist = makeAssist($('#ai'), { ...ai, color, set, done, time, where: () => titled(target()), at: t => grades(edit()).filter(g => t >= g.start && (t < g.end || g.end >= length() - 0.05)).map(g => g.color), async frame() { if (plain) { see(false); await new Promise(r => setTimeout(r, 200)); } return ai.frame(); } });
+  const assist = makeAssist($('#ai'), { ...ai, points: async url => colours(await pointsOf(url)), color, set, done, time, where: () => titled(target()), at: t => grades(edit()).filter(g => t >= g.start && (t < g.end || g.end >= length() - 0.05)).map(g => g.color), async frame() { if (plain) { see(false); await new Promise(r => setTimeout(r, 200)); } return ai.frame(); } });
   function graph() {
     const c = make('canvas'), ctx = c.getContext('2d'), size = 160, pad = 10, ink = { all: '#fff', r: '#ff6b6b', g: '#4ade80', b: '#60a5fa' };
     c.width = c.height = size; c.ariaLabel = 'Đồ thị màu';

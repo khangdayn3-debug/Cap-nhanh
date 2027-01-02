@@ -133,13 +133,17 @@
         <div id="pro"></div>
         <div id="ai">
           <label for="ai-wish">1. Bạn muốn màu thế nào?</label>
-          <textarea id="ai-wish" rows="3" maxlength="2000" placeholder="Ví dụ: da tự nhiên, video sáng hơn một chút, nền hơi xanh, vùng trời bớt gắt."></textarea>
+          <textarea id="ai-wish" rows="3" maxlength="2000" placeholder="Ví dụ: da tự nhiên, video sáng hơn một chút, nền hơi xanh, vùng trời bớt gắt. Có ảnh mẫu thì để trống cũng được."></textarea>
+          <div id="ai-model" class="shots"></div>
+          <button id="ai-model-pick">+ Ảnh mẫu màu (nếu có)</button><input id="ai-model-file" type="file" accept="image/*" hidden />
           <b>2. Khung hình để gửi cho AI</b>
-          <div id="ai-frames"></div>
+          <div id="ai-frames" class="shots"></div>
+          <button id="ai-again" class="primary" hidden>Chụp lại theo màu hiện tại</button>
           <button id="ai-take">Lấy khung hình này</button>
           <label class="pick" for="ai-state">Trạng thái màu <select id="ai-state"><option value="">Tự nhận</option><option value="rec709">Đã ở Rec.709</option><option value="log">Log chưa chuyển</option><option value="unknown">Chưa xác định</option></select></label>
           <p id="ai-why" class="hint"></p>
           <button id="ai-delog" hidden>Bật Delog để AI thấy màu Rec.709</button>
+          <div id="ai-next" hidden><label for="ai-say" id="ai-turn"></label><textarea id="ai-say" rows="2" maxlength="1000" placeholder="Ví dụ: da còn hơi đỏ, vùng tối sâu quá."></textarea><button id="ai-restart">Bắt đầu cuộc trò chuyện mới</button></div>
           <b>3. Gửi bằng ChatGPT hoặc Claude</b>
           <div class="sends"><button id="ai-save">Lưu ảnh</button><button id="ai-copy">Chép ảnh</button><button id="ai-prompt" class="primary">Chép prompt</button></div>
           <p id="ai-note" role="status" hidden></p>

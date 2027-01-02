@@ -2,6 +2,7 @@
 // The dials are those of the panels (color.js, engine.js), so that the words never promise one that does not exist.
 import { CONTROLS, HUES, PLACED, limited, logged, changes } from './color.js';
 import { LIGHT, BALANCE, COLOURS, WHEELS } from './engine.js';
+import { toLab } from './like.js';
 
 export const SCHEMA = 'capnhanh-color/1';
 const NAMES = ['red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink'], HUE = ['đỏ', 'cam', 'vàng', 'lục', 'xanh ngọc', 'lam', 'tím', 'hồng']; // of HUES
@@ -52,27 +53,54 @@ export function stateOf({ kind, still, mixed }, colors) {
   return { state: 'plain', why: 'file không mang nhãn log hay HDR nên app hiển thị như Rec.709; app không tự kiểm được file có phải log mất nhãn hay không' + after };
 }
 
+/* ---------- the pictures in numbers: a chat sees colours only roughly ---------- */
+/** `points`: colours [r, g, b] of a picture, 0 to 1. In words, or '' when there is too little to measure. */
+export function measured(points) {
+  if (points.length < 300) return '';
+  const all = points.map(p => [p, toLab(p)]).sort((a, b) => a[1][0] - b[1][0]), n = all.length, at = q => Math.round(all[Math.floor(q * (n - 1))][1][0] * 100), chroma = l => Math.hypot(l[1], l[2]) * 100;
+  const mean = (list, f) => list.reduce((s, x) => s + f(x), 0) / (list.length || 1), part = i => { const some = all.slice(Math.floor(n * i / 3), Math.floor(n * (i + 1) / 3)); return [0, 1, 2].map(k => Math.round(mean(some, x => x[0][k]) * 255)).join(' '); };
+  const hues = HUES.map(() => []);
+  for (const x of all) {
+    const [r, g, b] = x[0], top = Math.max(r, g, b), d = top - Math.min(r, g, b);
+    if (chroma(x[1]) < 4) continue; // grey has no hue
+    const h = 60 * (top === r ? ((g - b) / d + 6) % 6 : top === g ? (b - r) / d + 2 : (r - g) / d + 4), far = a => Math.min(Math.abs(h - a), 360 - Math.abs(h - a));
+    hues[HUES.reduce((best, [, a], i) => far(a) < far(HUES[best][1]) ? i : best, 0)].push(x);
+  }
+  const main = hues.map((list, i) => ({ list, i })).filter(x => x.list.length >= n * 0.04).sort((a, b) => b.list.length - a.list.length).slice(0, 4).map(({ list, i }) => `${HUE[i]} ${Math.round(list.length / n * 100)}% (sáng ${Math.round(mean(list, x => x[1][0]) * 100)}, đậm ${Math.round(mean(list, x => chroma(x[1])))})`);
+  return `độ sáng 0-100: tối nhất ${at(0.05)}, giữa ${at(0.5)}, sáng nhất ${at(0.95)}; RGB trung bình: phần tối ${part(0)}, phần giữa ${part(1)}, phần sáng ${part(2)}; độ đậm màu ${num(mean(all, x => chroma(x[1])))}; màu chính: ${main.join(', ') || 'gần như không màu'}`;
+}
+
 /* ---------- the words that go along ---------- */
 const TOLD = { rec709: 'ĐÃ CHUYỂN sang Rec.709', plain: 'đang hiển thị như Rec.709, NGUỒN MÀU GỐC CHƯA XÁC ĐỊNH chắc chắn', log: 'APPLE LOG GỐC, CHƯA CHUYỂN ĐỔI: xám, nhạt và ít tương phản là do log, không phải do quay lỗi', unknown: 'CHƯA XÁC ĐỊNH, đừng khẳng định là Apple Log hay Rec.709' };
 const num = v => String(Math.round(v * 100) / 100);
-/** `wish`: in the words of the user; `frames`: [{ time, state, why }]; `color`: of the layer that will be changed; `others`: what else works on the picture and stays. */
-export function promptText({ wish, frames, color = {}, others = [] }) {
-  const has = path => path.startsWith('delog.') ? logged(color) : true, line = d => `- ${d.path.split('.').slice(1).join('.')}: ${d.name}. ${num(d.min)} đến ${num(d.max)}${d.step === 1 ? '' : `, bước ${d.step}`}. ${MEANS[d.path]}.`;
-  const list = group => DIALS.filter(d => d.path.startsWith(group + '.')).map(line).join('\n'), now = DIALS.filter(d => has(d.path) && d.of(color)).map(d => `${d.path} = ${num(d.of(color))}`);
-  return `Bạn là chuyên gia chỉnh màu video. Hãy nhìn ${frames.length} khung hình tôi đính kèm và đề xuất thông số để tôi nhập vào app Cap Nhanh trên iPhone.
+const shots = frames => frames.map((f, i) => `- Khung ${i + 1}, lúc ${f.time}: ${TOLD[f.state]}. Lý do: ${f.why}.${f.numbers ? ` Số đo: ${f.numbers}.` : ''}`).join('\n');
+const turned = color => DIALS.filter(d => (!d.path.startsWith('delog.') || logged(color)) && d.of(color)).map(d => `${d.path} = ${num(d.of(color))}`).join('\n') || 'Tất cả đang là 0.';
+const wanted = (wish, model) => wish.trim() || (model ? 'Giống màu của ảnh mẫu.' : '');
+const stays = others => others.length ? `Ngoài ra đang có: ${others.join('; ')}. Những thứ này giữ nguyên, bạn không chỉnh được.\n` : '';
+/** `wish`: in the words of the user; `frames`: [{ time, state, why, numbers }]; `model`: { numbers } of the picture whose colours are wanted, if there is one; `color`: of the layer that will be changed; `others`: what else works on the picture and stays. */
+export function promptText({ wish, say = '', frames, model, color = {}, others = [] }) {
+  const line = d => `- ${d.path.split('.').slice(1).join('.')}: ${d.name}. ${num(d.min)} đến ${num(d.max)}${d.step === 1 ? '' : `, bước ${d.step}`}. ${MEANS[d.path]}.`;
+  const list = group => DIALS.filter(d => d.path.startsWith(group + '.')).map(line).join('\n');
+  return `Bạn là chuyên gia chỉnh màu video. Hãy nhìn ${model ? `ảnh ghép tôi đính kèm, gồm một ảnh mẫu màu và ${frames.length} khung hình từ video của tôi,` : `${frames.length} khung hình tôi đính kèm`} và đề xuất thông số để tôi nhập vào app Cap Nhanh trên iPhone.
 
 ## Phong cách tôi muốn
-${wish.trim()}
-
+${wanted(wish, model)}${say.trim() ? `\n${say.trim()}` : ''}
+${model ? `
+## Ảnh mẫu
+Trong ảnh ghép, ô ghi MẪU là ảnh có màu tôi muốn, các ô ghi KHUNG là video của tôi. Dải chữ dưới mỗi ô do app thêm vào, không tính vào màu.
+- MẪU.${model.numbers ? ` Số đo: ${model.numbers}.` : ''}
+Mục tiêu: đưa màu các KHUNG tới gần MẪU. Hãy so lần lượt độ sáng, tương phản, nhiệt độ, màu ám ở vùng tối và vùng sáng, độ đậm của từng màu, da người. Chỉ lấy màu, không cần giống nội dung: hai cảnh khác nhau thì số đo không thể trùng nhau.
+` : ''}
 ## Khung hình
-${frames.map((f, i) => `- Ảnh ${i + 1}, lúc ${f.time}: ${TOLD[f.state]}. Lý do: ${f.why}.`).join('\n')}
+${shots(frames)}
+Số đo do app tính từ chính ảnh: độ sáng và độ đậm theo thang cảm nhận của mắt, phần tối, giữa, sáng mỗi phần là một phần ba số điểm ảnh.
 Ảnh là hình đang hiện trong app, đã gồm các thông số hiện tại ở dưới. Nếu trong ảnh có chữ phụ đề thì bỏ qua.
 Bạn chỉ thấy các khung hình này, không thấy cả video. Ưu tiên thông số an toàn cho những đoạn ánh sáng khác.
 App tự lo việc chuyển hệ màu. Đừng đề xuất thêm LUT hay phép chuyển log nào khác, và đừng tự kết luận nguồn màu khác với trạng thái ghi ở trên.
 
 ## Thông số hiện tại
-${now.length ? now.join('\n') : 'Tất cả đang là 0.'}
-${others.length ? `Ngoài ra đang có: ${others.join('; ')}. Những thứ này giữ nguyên, bạn không chỉnh được.\n` : ''}
+${turned(color)}
+${stays(others)}
 ## Thông số được phép dùng
 Mặc định của mọi thông số là 0, nghĩa là không tác động. App xử lý theo thứ tự: pro, pro_hsl và wheels (trên ánh sáng) → ${logged(color) ? 'delog (chuyển sang Rec.709)' : 'chuyển ra màn hình'} → basic và hsl → effects.
 Nhóm pro và nhóm basic có nhiều thanh giống nhau: với mỗi việc chỉ dùng một bên, ưu tiên pro.
@@ -97,8 +125,9 @@ ${list('effects')}
 ## Quy tắc
 - Con số là giá trị mới của thanh, không phải phần cộng thêm. Thông số nào không đổi thì bỏ hẳn ra. Muốn bỏ tác động của một thông số thì ghi 0.
 - Chỉ dùng đúng tên và giới hạn ở trên. Không tự thêm thông số, mask, tách nền, LUT hay đường cong. Nếu cần những thứ đó, hãy nhắc trong note để tôi tự làm.
-- Chỉnh vừa phải. Với thanh -50 đến 50: khoảng 5 là nhẹ, 15 là vừa, trên 25 là mạnh. Với thanh -100 đến 100: khoảng 10 là nhẹ, 30 là vừa, trên 50 là mạnh. pro.ev thường trong khoảng -1 đến 1. Chưa chắc thì chọn số nhỏ.
+- Chỉnh vừa phải. Với thanh -50 đến 50: khoảng 5 là nhẹ, 15 là vừa, trên 25 là mạnh. Với thanh -100 đến 100: khoảng 10 là nhẹ, 30 là vừa, trên 50 là mạnh. pro.ev thường trong khoảng -1 đến 1. Chưa chắc thì chọn số nhỏ.${model ? ' Khi MẪU khác nhiều thì được dùng mức mạnh, miễn hình còn tự nhiên.' : ''}
 - Giữ da tự nhiên, không làm cháy vùng sáng hay bệt vùng tối, trừ khi tôi yêu cầu.
+- Đây là cuộc trao đổi nhiều lượt: tôi áp dụng xong sẽ gửi lại hình mới để bạn xem và chỉnh tiếp. Cần hỏi tôi điều gì thì viết câu hỏi trong note.
 
 ## Cách trả lời
 Chỉ trả về một khối JSON thuần, không có chữ nào bên ngoài, không ghi chú // trong JSON, mọi con số không đặt trong ngoặc kép. Mẫu (số chỉ để minh hoạ):
@@ -111,6 +140,23 @@ Chỉ trả về một khối JSON thuần, không có chữ nào bên ngoài, k
 }
 `;
 }
+
+/** The next message of the same chat: what came of the last advice. `turn`: 2 and on; `say`: what the user adds. */
+export const nextText = ({ turn, say = '', wish, frames, model, color = {}, others = [] }) => `Lượt ${turn}. Tôi đã nhập thông số vào app Cap Nhanh. ${model ? 'Ảnh ghép đính kèm: ô MẪU vẫn là ảnh mẫu, các ô KHUNG là kết quả hiện tại.' : `${frames.length} ảnh đính kèm là kết quả hiện tại.`}
+
+## Tôi muốn
+${wanted(wish, model)}
+${say.trim() ? `\n## Tôi nhắn thêm\n${say.trim()}\n` : ''}
+## Kết quả hiện tại
+${model?.numbers ? `- MẪU. Số đo: ${model.numbers}.\n` : ''}${shots(frames)}
+
+## Thông số hiện tại (tôi có thể đã tự chỉnh thêm)
+${turned(color)}
+${stays(others)}
+## Việc của bạn
+So kết quả với ${model ? 'MẪU và ' : ''}điều tôi muốn, rồi sửa chỗ còn lệch nhất. Thông số và quy tắc như prompt đầu tiên. Con số là giá trị mới của thanh, không phải phần cộng thêm; thông số không đổi thì bỏ ra.
+Chỉ trả về một khối JSON thuần: "schema": "${SCHEMA}", "note" và các nhóm cần đổi. Nếu đã đạt thì chỉ trả schema và note, trong note nói là đã đạt. Nếu cần hỏi tôi thì hỏi trong note.
+`;
 
 /* ---------- what came back ---------- */
 const short = v => { const s = typeof v === 'string' ? v : JSON.stringify(v) ?? ''; return s.length > 40 ? s.slice(0, 40) + '…' : s; };
