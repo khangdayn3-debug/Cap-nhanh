@@ -78,7 +78,7 @@ const tints = async (say, shot, go, nap) => {
   if (!globalThis.webkit?.messageHandlers?.core) return;
   await go(13); $('#grade-tool').click(); await nap(300); await shot('adjust'); $('[data-grade=filter]').click(); await nap(300); await shot('filter'); $('[data-grade=adjust]').click();
   const turn = (e, v) => { e.value = v; for (const k of ['input', 'change']) e.dispatchEvent(new Event(k)); }, open = k => $(`[data-control=${k}]`).click();
-  const put = async (k, v) => { open(k); await nap(50); turn($('#grade-value input'), v); await nap(50); }, chip = async text => { [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === text).click(); await nap(100); };
+  const put = async (k, v) => { open(k); await nap(50); const i = $('#grade-value input'); turn(i, i.min < 0 ? v / 2 : v); await nap(50); }, chip = async text => { [...document.querySelectorAll('#grade-extra button')].find(b => b.textContent === text).click(); await nap(100); };
   const touch = async (x, y) => { const r = $('#frame').getBoundingClientRect(); $('#overlay').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, clientX: r.left + x * r.width, clientY: r.top + y * r.height })); await nap(500); };
   // masks and the person have panels of their own
   const own = async tool => { $('#grade-done').click(); $(tool).click(); await nap(150); };

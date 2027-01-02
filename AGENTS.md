@@ -21,6 +21,8 @@ App là một trang web (JavaScript thuần + Vite, không framework) chạy tro
 - `worker.js`, `wrangler.jsonc`: bản web trên Cloudflare.
 
 Dễ nhầm:
+- Độ mạnh các thanh màu trong `color.js` được đo từ CapCut (quay màn hình bảng 192 ô màu). Thanh hai chiều hiện -50…50 như CapCut nhưng lưu gấp đôi (-100…100). Chưa đo được: chiều âm của Tương phản, Bão hoà, Độ chói; Độ rõ nét, Làm mờ, Viền mờ, Hạt. Bản quay màn hình iPhone làm tối màu (sRGB sang gamma 1,961), phải quy đổi lại trước khi so.
+- Video log chưa delog được đổi hệ màu BT.2020 sang BT.709 như CapCut (`Code.wide` trong `ios/Log.swift`). Đang dùng LUT `.cube` thì giữ nguyên mã log (`raw` trong `gradePlan`), vì LUT cho Apple Log cần vậy.
 - Chỉnh màu chỉ có trong app iPhone, trình duyệt ẩn nút này. Muốn xem bảng màu trong trình duyệt thì gọi `document.querySelector('#grade-tool').click()`.
 - Chiều cao tính từ trên xuống ở trang, từ dưới lên trong Core Image.
 - Giao diện: biến thiết kế (màu, cỡ, thời gian chuyển động) ở `:root` trong `style.css`. Nút dưới cùng hiện theo `data-on` (`tools()` trong `main.js`). Có animation mới thì phải tắt được bằng `prefers-reduced-motion`.
@@ -34,6 +36,8 @@ Dễ nhầm:
 - Ghép hình dùng giá trị màu nguyên bản (working colour space là `NSNull`), đừng thêm chuyển đổi màu.
 - Trong `ios/`, các file `*.swift` nằm ngay thư mục này được biên dịch chung vào app; thêm file mới không cần khai báo. Riêng bước Paint trong `.github/workflows/ios.yml` liệt kê file bằng tay.
 - File trong repo lẫn cả CRLF và LF, giữ nguyên kiểu xuống dòng khi sửa.
+
+Bản chính là bản dùng lớp (nhánh `main` trên máy). Người dùng chốt ngày 02/01/2027: phát triển trên bản này, chỉ thêm hoặc sửa cái còn thiếu, không đụng cái đang chạy tốt. Nhánh `nodes` chỉ để tham khảo.
 
 ## Chạy và kiểm tra
 

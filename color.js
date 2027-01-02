@@ -108,11 +108,11 @@ export function skin([r, g, b]) {
   return fades(Math.hypot(((b - y) * 0.564 + 0.1) / 0.1, ((r - y) * 0.713 - 0.1) / 0.08), 0.8, 1.4) * (1 - fades(y, 0.08, 0.2));
 }
 
-/** A smooth curve through five points, evenly spread from 0 to 1, that never overshoots between two of them. */
+/** A smooth curve through points evenly spread from 0 to 1, that never overshoots between two of them. */
 export function bend(points, x) {
   if (!points) return x;
-  const i = Math.min(3, Math.max(0, Math.floor(x * 4))), t = x * 4 - i, d = k => points[k + 1] - points[k];
-  const slope = k => { const a = d(Math.max(0, k - 1)), b = d(Math.min(3, k)); return a * b <= 0 ? 0 : 2 * a * b / (a + b); };
+  const last = points.length - 2, i = Math.min(last, Math.max(0, Math.floor(x * (last + 1)))), t = x * (last + 1) - i, d = k => points[k + 1] - points[k];
+  const slope = k => { const a = d(Math.max(0, k - 1)), b = d(Math.min(last, k)); return a * b <= 0 ? 0 : 2 * a * b / (a + b); };
   const p = points[i], q = points[i + 1], m = slope(i), n = slope(i + 1);
   return clamp((2 * t ** 3 - 3 * t * t + 1) * p + (t ** 3 - 2 * t * t + t) * m + (-2 * t ** 3 + 3 * t * t) * q + (t ** 3 - t * t) * n);
 }
@@ -133,34 +133,49 @@ function hslShift(r, g, b, hsl) {
   if (!s) return [r, g, b];
   let i = HUES.findLastIndex(([, at]) => h >= at), j = (i + 1) % HUES.length;
   const span = (HUES[j][1] - HUES[i][1] + 360) % 360, w = (h - HUES[i][1]) / span, of = k => (hsl[i]?.[k] || 0) * (1 - w) + (hsl[j]?.[k] || 0) * w;
-  return fromHsl((h + of(0) * 0.3 + 360) % 360, clamp(s * (1 + of(1) / 100)), clamp(l + of(2) / 100 * 0.25 * Math.min(1, s * 2)));
+  return fromHsl((h + of(0) * 0.3 + 360) % 360, clamp(s * (1 + of(1) / (of(1) > 0 ? 200 : 100))), clamp(l + of(2) / 100 * 0.25 * Math.min(1, s * 2)));
 }
 
-/** A colour brought back into 0 to 1 by paling, not by cutting its channels off, which would turn it into another colour and leave flat patches. */
-function fit(r, g, b) {
-  const most = Math.max(r, g, b);
-  if (most <= 1) return [r, g, b];
-  const y = clamp(luma(r, g, b)), k = (1 - y) / (most - y);
-  return [r, g, b].map(x => clamp(y + (x - y) * k));
+/* How far each dial goes was measured on CapCut: a chart of 192 colours filmed while its sliders were pulled.
+   Its sliders read -50 to 50 and ours show the same; kept is twice that, as before, so 100 here is its 50. */
+const ENDS = { // what the curve of a dial is when pulled all the way, in tenths of the way from black to white; in between it is mixed with the straight line
+  highlight: [[0, 0.095, 0.173, 0.25, 0.321, 0.388, 0.463, 0.538, 0.631, 0.751, 1], [0, 0.109, 0.231, 0.36, 0.493, 0.619, 0.741, 0.838, 0.924, 0.978, 1]],
+  shadow: [[0, 0.012, 0.075, 0.159, 0.263, 0.379, 0.512, 0.637, 0.77, 0.89, 1], [0, 0.25, 0.368, 0.461, 0.539, 0.61, 0.679, 0.747, 0.822, 0.907, 1]]
+};
+const GLARE = [0, 0.236, 0.408, 0.542, 0.651, 0.73, 0.803, 0.864, 0.914, 0.987, 1], PIVOT = 0.434; // the light of a point, not its channels, decides how much all three are lifted
+const WARM = [[0.269, 0.474, 0.067], [-0.022, -0.164, 0.018], [-0.036, -0.12, -1.244]], COOL = [[-0.083, -0.115, -0.021], [0.005, 0.015, -0.007], [0.009, 0.031, 0.383]]; // logarithms of matrices: half the light of a candle is not half the matrix
+const ROSE = [[1.046, 0.094, -0.003], [-0.005, 0.955, -0.004], [0.003, 0.007, 1.1]], GREEN = [[0.961, -0.094, 0], [0.004, 1.043, 0.002], [-0.003, -0.014, 0.909]];
+const times = (m, [r, g, b]) => m.map(row => row[0] * r + row[1] * g + row[2] * b);
+let warmed = {}; // the last one made: a table asks for the same one at each of its points
+/** The matrix of the temperature dial at k, -1 to 1: e to the power of a part of WARM or COOL. */
+function warmth(k) {
+  if (warmed.k === k) return warmed.m;
+  const far = Math.abs(k), late = k > 0 ? 0.8 : 0.5, w = far * (1 - late) / (1 - late * far); // slow at first, as kelvins are
+  const columns = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(c => { let sum = c; for (let n = 1; n < 13; n++) { c = times(k > 0 ? WARM : COOL, c).map(x => x * w / n); sum = sum.map((x, i) => x + c[i]); } return sum; });
+  warmed = { k, m: [0, 1, 2].map(i => columns.map(c => c[i])) };
+  return warmed.m;
 }
 /** One colour, 0 to 1, after all adjustments of `a`. `lut`: { size, data } of an imported table. */
 export function colour([r, g, b], a, lut) {
   const v = k => (a[k] || 0) / 100;
   const all = fn => { r = Math.max(0, fn(r, 0)); g = Math.max(0, fn(g, 1)); b = Math.max(0, fn(b, 2)); }; // light above white is kept to the end: a later step may bring it back
-  if (a.bright) { const k = 2 ** -v('bright'); all(x => x ** k); }
-  if (a.glare) { const k = v('glare'); all(x => k > 0 ? 1 - Math.max(0, 1 - x) ** (1 + k * 0.7) : x * (1 + k * 0.5)); } // like more or less light on the sensor, bending into white
-  if (a.temp || a.tint) { const t = v('temp') * 0.12, m = v('tint') * 0.1; all((x, i) => x + x * Math.max(0, 1 - x) * 2 * [t + m / 2, -m, m / 2 - t][i]); }
-  if (a.contrast) { const k = v('contrast'); all(x => k <= 0 ? 0.5 + (x - 0.5) * (1 + k * 0.6) : x < 0.5 ? 0.5 * (2 * x) ** (1 + 0.7 * k) : 1 - 0.5 * Math.max(0, 2 - 2 * x) ** (1 + 0.7 * k)); } // steepest in the middle, never turning back
-  if (a.highlight || a.shadow || a.white || a.black) {
-    const y = clamp(luma(r, g, b)), d = v('highlight') * 0.6 * y * y * (1 - y) + v('shadow') * 0.6 * y * (1 - y) * (1 - y) + v('white') * 0.25 * y ** 4 + v('black') * 0.25 * (1 - y) ** 4;
-    all(x => x + d);
+  if (a.bright) { const k = v('bright'), power = k > 0 ? 1 + 1.5 * k + 0.55 * k ** 6 : 1 / (1 - 2.6 * k); all(x => 1 - Math.max(0, 1 - x * (1 + Math.min(0, k) * 0.0125)) ** power); }
+  if (a.glare) {
+    const k = v('glare'), y = Math.max(0.001, clamp(0.298 * r + 0.583 * g + 0.131 * b)), lift = bend(GLARE, y) / y, top = 0.958 + 0.042 * clamp(Math.min(r, g, b)) ** 2;
+    all(x => k > 0 ? x + (0.01 + 0.99 * Math.min(x * lift, top) - x) * k : x * (1 + k * 0.5));
   }
+  if (a.temp) { const to = times(warmth(v('temp')), [r, g, b]); all((_, i) => to[i]); }
+  if (a.tint) { const k = v('tint'), to = times(k > 0 ? ROSE : GREEN, [r, g, b]); all((x, i) => x + (to[i] - x) * Math.abs(k)); }
+  if (a.contrast) { const k = v('contrast'), power = 1 + 0.7 * k + 1.45 * Math.max(0, k) ** 3.5; all(x => k <= 0 ? PIVOT + (x - PIVOT) * (1 + k * 0.6) : x < PIVOT ? PIVOT * (x / PIVOT) ** power : 1 - (1 - PIVOT) * (Math.max(0, 1 - x) / (1 - PIVOT)) ** power); } // steepest in the middle, never turning back
+  for (const dial of ['highlight', 'shadow']) if (a[dial]) { const k = v(dial), end = ENDS[dial][+(k > 0)]; all(x => x + (bend(end, clamp(x)) - clamp(x)) * Math.abs(k)); }
+  if (a.white) { const k = v('white') / 2; all(x => k > 0 ? x / (1 - k) : x * (1 + k)); } // the points that become white and black, or what those become
+  if (a.black) { const k = v('black') / 2; all(x => k > 0 ? 1 - (1 - x) * (1 - k) : 1 - (1 - x) / (1 + k)); }
   if (curved(a.curve)) all((x, i) => bend(a.curve['rgb'[i]], bend(a.curve.all, x)));
   if (a.satur) { const y = luma(r, g, b), k = 1 + v('satur'); all(x => y + (x - y) * k); }
   if (a.vibrance) { const y = luma(r, g, b), k = 1 + v('vibrance') * clamp(1 - Math.max(r, g, b) + Math.min(r, g, b)) ** 1.5 * (v('vibrance') > 0 ? 1.2 - 0.7 * skin([r, g, b]) : 1); all(x => y + (x - y) * k); } // pale colours first, skin least
-  if (hued(a.hsl)) [r, g, b] = hslShift(...fit(r, g, b), a.hsl);
+  if (hued(a.hsl)) [r, g, b] = hslShift(clamp(r), clamp(g), clamp(b), a.hsl);
   if (a.fade) { const k = v('fade'); all(x => x * (1 - 0.25 * k) + 0.16 * k); }
-  [r, g, b] = fit(r, g, b);
+  all(clamp); // cut off at white as CapCut does: strong colours stay strong instead of turning paler
   if (lut) { const k = (a.strength ?? 100) / 100, to = lookUp(lut, r, g, b); all((x, i) => x + (to[i] - x) * k); }
   return [r, g, b];
 }

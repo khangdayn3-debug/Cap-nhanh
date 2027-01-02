@@ -3,7 +3,7 @@
 import CoreImage
 import Foundation
 
-enum Code { case plain, log, hlg }
+enum Code { case plain, log, hlg, wide } // wide: log shown as it was filmed, only its BT.2020 colours made into those of a screen, as CapCut does
 
 enum Log {
     /// The dials of the page, -1 to 1: they act on the light, before anything can burn out.
@@ -29,6 +29,7 @@ enum Log {
     static func light(_ v: Double, _ code: Code) -> Double {
         switch code {
         case .plain: return v
+        case .wide: return pow(max(0, v), 2.2)
         case .log: // Apple Log Profile White Paper
             let r0 = -0.05641088, rt = 0.01, c = 47.28711236, beta = 0.00964052, gamma = 0.08550479, delta = 0.69336945
             return v >= c * (rt - r0) * (rt - r0) ? pow(2, (v - delta) / gamma) - beta : (max(0, v) / c).squareRoot() + r0
@@ -47,6 +48,7 @@ enum Log {
         }
         func tone(_ x: Double) -> Float {
             guard x > 0 else { return 0 }
+            if code == .wide { return Float(pow(min(1, x), 1 / 2.2)) }
             let p = (log2(x) - low) / (high - low) * Double(steps)
             guard p > 0 else { return curve[0] * Float(max(0, 1 + p / 100)) }
             let i = min(steps - 1, Int(p)), k = Float(min(1, p - Double(i)))

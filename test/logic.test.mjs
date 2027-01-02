@@ -374,8 +374,11 @@ for (const keys of ['1 | đi sai đường', '1. **đi sai đường.**', '**1**
     const ramp = Array.from({ length: 101 }, (_, i) => colour([i / 100, i / 100, i / 100], { [k]: v })[0]);
     assert.ok(ramp.every((x, i) => !i || x >= ramp[i - 1] - 1e-9), `${k} ${v}: more light never turns darker`);
   }
-  const lamp = colour([0.95, 0.6, 0.3], { satur: 60 }); // too bright a colour turns paler, not into another one
-  assert.ok(Math.max(...lamp) <= 1 && Math.abs((lamp[1] - lamp[2]) / (lamp[0] - lamp[2]) - 0.3 / 0.65) < 0.01, 'a burnt out colour keeps its hue');
+  // what CapCut made of its chart with one slider at 50 or -50, here 100 and -100
+  const grey = { bright: [0.522, 0.9], contrast: [0.696, 0.922], highlight: [0.522, 0.647], shadow: [0.263, 0.428], white: [0.349, 0.699], black: [0.522, 0.76], glare: [0.522, 0.753] };
+  for (const [k, [x, y]] of Object.entries(grey)) assert.ok(Math.abs(colour([x, x, x], { [k]: 100 })[1] - y) < 0.02, 'as strong as in CapCut: ' + k);
+  for (const [a, c, to] of [[{ satur: 92 }, [0.65, 0.2, 0.2], [0.98, 0.1, 0.11]], [{ temp: 100 }, [0.42, 0.54, 0.65], [0.85, 0.45, 0.14]], [{ temp: -100 }, [0.42, 0.54, 0.65], [0.31, 0.54, 0.98]], [{ tint: 100 }, [0.65, 0.65, 0.2], [0.74, 0.61, 0.21]], [{ glare: 98 }, [0.2, 0.65, 0.2], [0.29, 0.95, 0.27]]])
+    assert.ok(colour(c, a).every((x, i) => Math.abs(x - to[i]) < 0.04), 'colours as in CapCut: ' + JSON.stringify(a));
   assert.ok(near(colour(mid, { lut: 'old' }, { size: 2, data: Uint8Array.from([0, 0, 0, 255, 0, 0, 0, 255, 0, 255, 255, 0, 0, 0, 255, 255, 0, 255, 0, 255, 255, 255, 255, 255]) }), mid), 'a table of bytes from an earlier version');
   const path = { start: 1, step: 0.5, at: [0.5, 0.5], points: [[0.5, 0.5, 1], [0.7, 0.5, 2]] };
   assert.deepEqual([0, 1.25, 9].map(t => { const { x, w } = windowAt({ x: 0.6, y: 0.5, w: 40, h: 20, path }, t); return [x, w].map(v => Math.round(v * 100) / 100); }), [[0.6, 40], [0.7, 60], [0.8, 80]], 'a window that follows, dragged a little aside');
@@ -465,6 +468,11 @@ console.log('keyframes ok');
   const { gradePlan } = await import('../grade.js'), { fresh, addLayer } = await import('../timeline.js'), edit = fresh(10);
   addLayer(edit, 0, 10, { bright: 20, window: { shape: 'line', w: 60, h: 40, turn: 0, soft: 10, ...open } });
   assert.deepEqual(gradePlan(edit).spans[0].window.points, lineArea(open), 'the phone gets the outline, not the few points');
+  const kept = globalThis.localStorage, identity = btoa(String.fromCharCode(...Array.from({ length: 8 }, (_, i) => [0, 1, 2].map(k => (i >> k & 1) * 255)).flat()));
+  globalThis.localStorage = { getItem: () => JSON.stringify({ mine: { size: 2, data: identity } }) };
+  const table = fresh(10); addLayer(table, 0, 5, { lut: 'mine' }); addLayer(table, 5, 10, { lut: 'lost', bright: 10 });
+  assert.deepEqual(gradePlan(table).spans.map(s => s.raw), [true, undefined], 'only under a table of their own do log colours stay as they are in the file');
+  globalThis.localStorage = kept;
   console.log('drawn masks ok');
 }
 {
