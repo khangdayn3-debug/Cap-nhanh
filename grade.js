@@ -66,7 +66,7 @@ export function gradePlan(edit, show, quick) {
   const side = quick ? 17 : CUBE, cubes = {}, all = grades(edit), rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);
   const first = all.filter(g => g.color.ground || logged(g.color)).map(({ start, end, color: { ground, log } }) => ({ start, end, ...(ground && { ground: rgb(ground) }), ...(logged({ log }) && { log: { ...log, ev: (log.ev || 0) / 100, warm: (log.warm || 0) / 100, green: (log.green || 0) / 100, bite: (log.bite || 0) / 100 } }) }));
   const spans = all.filter(g => changes(g.color) || g.color === show && limited(show)).map(({ start, end, color }) => {
-    const { part, window, key } = color, span = { start, end, ...placed(color), part, ...(window && { window: { ...window, ...(window.shape === 'line' && { points: lineArea(window) }), w: window.w / 100, h: window.h / 100, soft: window.soft / 100 } }), ...(color === show && limited(color) && { show: true }) };
+    const { part, window, key } = color, span = { start, end, ...(color.lut && lutOf(color.lut) && { raw: true }), ...placed(color), part, ...(window && { window: { ...window, ...(window.shape === 'line' && { points: lineArea(window) }), w: window.w / 100, h: window.h / 100, soft: window.soft / 100 } }), ...(color === show && limited(color) && { show: true }) };
     const lay = (name, rule) => { cubes[name] = table(side + name, rule); return name; };
     if (key) span.key = lay('key ' + JSON.stringify(key), () => tableFor(rgb => Array(3).fill(match(rgb, key)), side));
     if (span.skin) lay('skin', () => tableFor(rgb => Array(3).fill(skin(rgb)), side));
@@ -255,7 +255,7 @@ export function makeGrade({ edit, time, sel, length, preview, commit, fail, redr
     select.value = list.includes(now.lut) ? now.lut : logged(now) ? 'delog:' : '';
     $('#lut-drop').hidden = !list.includes(now.lut);
     $('#lut-strength').replaceChildren(...(now.lut ? [slider('Độ mạnh LUT', now.strength ?? 100, 0, 100, (c, v) => { c.strength = v; })] : []));
-    dial.replaceChildren(...(info[2] === undefined ? [] : [slider(info[1], now[control] || 0, info[2], info[3], (c, v) => { c[control] = v; })]));
+    dial.replaceChildren(...(info[2] === undefined ? [] : [info[2] < 0 ? slider(info[1], Math.round((now[control] || 0) / 2), info[2] / 2, info[3] / 2, (c, v) => { c[control] = v * 2; }) : slider(info[1], now[control] || 0, info[2], info[3], (c, v) => { c[control] = v; })]));
     extra.replaceChildren();
     if (control === 'hsl') {
       extra.append(chips(HUES.map(([paint], i) => [i, '', paint]), hue, i => { hue = i; }),

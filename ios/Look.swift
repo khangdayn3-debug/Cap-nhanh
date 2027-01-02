@@ -25,6 +25,7 @@ struct Grade: Decodable {
         let cube: String?; let sharpen, clarity, vignette, grain, glow, glowSize, glowFrom, halation, mist, skin, blur, fringe: Double?; let glowTint: [Double]?
         let part: String?, window: Window?, key: String?, show: Bool? // where it applies
         let ground: [Double]?, log: Develop? // the colour in place of the background; how log is developed, for the whole picture
+        let raw: Bool? // has a table of the user's own: those for log want the colours as they are in the file
     }
     struct Window: Decodable { let shape: String; let x, y, w, h, turn, soft: Double; let out: Bool?; let path: Path?; let points: [[Double]]? }
     struct Path: Decodable { let start, step: Double; let at: [Double]; let points: [[Double]] } // [x, y, size] of the window over time; `at`: where it was when this was found
@@ -117,7 +118,7 @@ final class Painter {
         var out = black
         if let now {
             // log stays as it was filmed until it is asked for; then the other files are left alone, unless no file says that it is log
-            let wanted = developing(t), own = stills[i] != nil ? Code.plain : kept?.code ?? .plain, code = own == .hlg ? own : wanted == nil || stills[i] != nil ? .plain : logged ? own : .log
+            let wanted = developing(t), own = stills[i] != nil ? Code.plain : kept?.code ?? .plain, code = own == .hlg || stills[i] != nil ? own : wanted != nil ? (logged ? own : .log) : own == .log && !raw(t) ? .wide : .plain
             out = Log.developed(filled(now, zoom), code, wanted ?? Log.Dials()).composited(over: black)
             if let (kind, x, secs) = crossing(i, t) { out = crossed(out, kind, x, secs) }
         }
@@ -125,6 +126,8 @@ final class Painter {
         return captions(t, over: graded(t, out)) // captions keep their own colours
     }
 
+    // shortcut: a table in a mask keeps the whole picture raw, not only the mask; convert per place if anybody grades log that way
+    private func raw(_ t: Double) -> Bool { grade?.spans.contains { $0.raw == true && t >= $0.start && t < $0.end } ?? false }
     private func developing(_ t: Double) -> Log.Dials? {
         var on = false, d = Log.Dials()
         for s in grade?.spans ?? [] where t >= s.start && t < s.end { if let l = s.log, l.mode == "on" { on = true; d.ev += l.ev ?? 0; d.warm += l.warm ?? 0; d.green += l.green ?? 0; d.bite += l.bite ?? 0 } }
